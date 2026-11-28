@@ -1,0 +1,4188 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>ChatNotes Web — Real-Time Synced Notes</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230A1412'/%3E%3Crect x='11' y='11' width='42' height='33' rx='9' fill='%2325D366'/%3E%3Cpath d='M38 43 L50 53 L48 43 Z' fill='%2325D366'/%3E%3Crect x='18' y='19' width='28' height='3.5' rx='1.75' fill='%23FFFFFF'/%3E%3Crect x='18' y='26.5' width='21' height='3.5' rx='1.75' fill='%23FFFFFF'/%3E%3Crect x='18' y='34' width='15' height='3.5' rx='1.75' fill='%23FFFFFF'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-note: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --note-font-size: 15px;
+
+      /* OLED Pitch Black Dark Theme (Default — matches Android Color.kt) */
+      --bg: #000000;
+      --surface: #0B0E11;
+      --surface-variant: #141A1F;
+      --surface-elevated: #1A2228;
+      --outline: #263138;
+      --text-primary: #F2F5F7;
+      --text-secondary: #8B9BA5;
+
+      --primary: #25D366;
+      --primary-hover: #1EBE5B;
+      --primary-on: #041A0E;
+      --primary-soft: rgba(37, 211, 102, 0.14);
+
+      --bubble-bg: #063D34;
+      --bubble-border: #0E5A4E;
+      --bubble-text: #F2F5F7;
+      --bubble-muted: rgba(242, 245, 247, 0.68);
+
+      --sync-blue: #53BDEB;
+      --checklist-blue: #1D9BF0;
+      --pin-amber: #FFB74D;
+      --danger: #EF5350;
+      --danger-soft: #3A1214;
+      --danger-text: #FFCDD2;
+      --mark-bg: rgba(255, 183, 77, 0.35);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+
+    html[data-theme="light"] {
+      --bg: #F3F5F4;
+      --surface: #FFFFFF;
+      --surface-variant: #EAEFED;
+      --surface-elevated: #F7FAF8;
+      --outline: #D4DDD9;
+      --text-primary: #111B21;
+      --text-secondary: #5C6B73;
+
+      --primary: #008069;
+      --primary-hover: #006C59;
+      --primary-on: #FFFFFF;
+      --primary-soft: rgba(0, 128, 105, 0.12);
+
+      --bubble-bg: #D9FDD3;
+      --bubble-border: #BDEFB5;
+      --bubble-text: #111B21;
+      --bubble-muted: rgba(17, 27, 33, 0.62);
+
+      --sync-blue: #0288D1;
+      --checklist-blue: #1D9BF0;
+      --pin-amber: #E68A00;
+      --danger: #D32F2F;
+      --danger-soft: #FFEBEE;
+      --danger-text: #B71C1C;
+      --mark-bg: rgba(255, 213, 79, 0.55);
+      --shadow: 0 10px 28px rgba(17, 27, 33, 0.14);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--outline);
+      border-radius: 999px;
+    }
+
+    /* Loading Overlay */
+    #boot-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: var(--bg);
+      z-index: 1000;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 2.5px solid var(--outline);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Auth Screen */
+    #auth-screen {
+      height: 100%;
+      overflow-y: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: var(--bg);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 430px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .brand-emblem {
+      width: 76px;
+      height: 76px;
+      border-radius: 22px;
+      background: #0A1412;
+      border: 1px solid rgba(37, 211, 102, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .auth-title {
+      font-family: 'Plus Jakarta Sans', var(--font-ui);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .auth-tagline {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+
+    .auth-features {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      text-align: left;
+      margin-bottom: 22px;
+    }
+
+    .auth-feature-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+    }
+
+    .auth-feature-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .alert-box {
+      width: 100%;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      text-align: left;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
+    .alert-error {
+      background: var(--danger-soft);
+      color: var(--danger-text);
+      border: 1px solid rgba(239, 83, 80, 0.35);
+    }
+
+    .alert-warn {
+      background: rgba(255, 183, 77, 0.14);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 183, 77, 0.4);
+    }
+
+    .alert-warn code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: var(--surface-variant);
+      padding: 2px 5px;
+      border-radius: 5px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-on);
+      font-weight: 600;
+      font-size: 15px;
+      border-radius: 14px;
+      padding: 0 20px;
+      height: 50px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+
+    .btn-outline {
+      border: 1px solid var(--outline);
+      background: var(--surface-variant);
+      color: var(--text-primary);
+      font-weight: 500;
+      font-size: 14px;
+      border-radius: 12px;
+      padding: 0 16px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      border-color: var(--primary);
+    }
+
+    .btn-danger-outline {
+      border: 1px solid rgba(239, 83, 80, 0.55);
+      background: transparent;
+      color: var(--danger);
+      font-weight: 600;
+      font-size: 14px;
+      border-radius: 12px;
+      padding: 0 16px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-danger-outline:hover:not(:disabled) {
+      background: var(--danger-soft);
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    /* App Shell (2-Pane Desktop, Drawer Mobile) */
+    #app-shell {
+      display: flex;
+      height: 100%;
+      width: 100%;
+      position: relative;
+      background: var(--bg);
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 40;
+    }
+
+    .sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      height: 100%;
+      background: var(--surface);
+      border-right: 1px solid var(--outline);
+      display: flex;
+      flex-direction: column;
+      z-index: 50;
+      transition: transform 0.2s ease;
+    }
+
+    .sidebar-header {
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid var(--outline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sidebar-brand-title {
+      font-family: 'Plus Jakarta Sans', var(--font-ui);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      white-space: nowrap;
+    }
+
+    .sync-pill.offline {
+      background: rgba(255, 183, 77, 0.16);
+      color: var(--pin-amber);
+    }
+
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .sidebar-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px;
+    }
+
+    .sidebar-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 8px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .sidebar-mini-btn {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary);
+      padding: 4px 8px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sidebar-mini-btn:hover {
+      background: var(--primary-soft);
+    }
+
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 10px;
+      border-radius: 12px;
+      text-align: left;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+      position: relative;
+      transition: background 0.12s ease;
+    }
+
+    .nav-item:hover {
+      background: var(--surface-variant);
+    }
+
+    .nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .nav-icon-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--surface-variant);
+    }
+
+    .nav-label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nav-count {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--surface-variant);
+    }
+
+    .nav-item.active .nav-count {
+      background: rgba(37, 211, 102, 0.22);
+      color: var(--primary);
+    }
+
+    .folder-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border-radius: 12px;
+      margin-bottom: 2px;
+    }
+
+    .folder-row:hover {
+      background: var(--surface-variant);
+    }
+
+    .folder-row.active {
+      background: var(--primary-soft);
+    }
+
+    .folder-row .nav-item {
+      margin-bottom: 0;
+      background: transparent !important;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .folder-row-actions {
+      display: flex;
+      align-items: center;
+      padding-right: 4px;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    .folder-row:hover .folder-row-actions,
+    .folder-row.active .folder-row-actions {
+      opacity: 1;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background 0.12s ease, color 0.12s ease;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-variant);
+      color: var(--text-primary);
+    }
+
+    .icon-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .icon-btn.sm {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--outline);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* Main Pane */
+    .main-pane {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      position: relative;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--outline);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 60px;
+      flex-shrink: 0;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+    }
+
+    .topbar-title-wrap {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .topbar-title {
+      font-family: 'Plus Jakarta Sans', var(--font-ui);
+      font-size: 17px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .topbar-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .search-bar-wrap {
+      background: var(--surface);
+      border-bottom: 1px solid var(--outline);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .search-input {
+      flex: 1;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+    }
+
+    .selection-bar {
+      background: var(--surface-elevated);
+      border-bottom: 1px solid var(--primary);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .selection-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Chat Feed */
+    .feed-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .feed-inner {
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .date-divider {
+      align-self: center;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin: 10px 0 6px;
+    }
+
+    .note-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      gap: 8px;
+      position: relative;
+    }
+
+    .note-row.selected .note-bubble {
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    .note-select-check {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--outline);
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .note-row.selected .note-select-check {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-on);
+    }
+
+    .note-bubble {
+      max-width: min(720px, 88%);
+      min-width: 150px;
+      background: var(--bubble-bg);
+      border: 1px solid var(--bubble-border);
+      color: var(--bubble-text);
+      border-radius: 16px 4px 16px 16px;
+      padding: 10px 13px 8px;
+      position: relative;
+      word-break: break-word;
+      transition: transform 0.08s ease;
+    }
+
+    .note-meta-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .note-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .note-folder-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.22);
+      cursor: pointer;
+    }
+
+    .note-pin-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--pin-amber);
+    }
+
+    .note-checklist-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(29, 155, 240, 0.18);
+      color: var(--checklist-blue);
+    }
+
+    .note-actions-hover {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0.72;
+      transition: opacity 0.12s ease;
+    }
+
+    .note-bubble:hover .note-actions-hover {
+      opacity: 1;
+    }
+
+    .note-act-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
+      opacity: 0.78;
+    }
+
+    .note-act-btn:hover {
+      background: rgba(128, 128, 128, 0.22);
+      opacity: 1;
+    }
+
+    .note-content {
+      font-family: var(--font-note);
+      font-size: var(--note-font-size);
+      line-height: 1.48;
+      white-space: pre-wrap;
+    }
+
+    .note-line {
+      min-height: 1.35em;
+    }
+
+    .note-bullet-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 2px 0;
+    }
+
+    .note-bullet-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+      margin-top: 0.56em;
+      flex-shrink: 0;
+    }
+
+    .note-check-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 3px 0;
+      cursor: pointer;
+      border-radius: 6px;
+      padding: 1px 2px;
+    }
+
+    .note-check-line:hover {
+      background: rgba(128, 128, 128, 0.12);
+    }
+
+    .note-check-box {
+      width: 17px;
+      height: 17px;
+      border-radius: 5px;
+      border: 1.8px solid var(--checklist-blue);
+      margin-top: 0.18em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #FFFFFF;
+    }
+
+    .note-check-line.checked .note-check-box {
+      background: var(--checklist-blue);
+    }
+
+    .note-check-line.checked .note-check-text {
+      text-decoration: line-through;
+      opacity: 0.62;
+    }
+
+    .note-link {
+      color: var(--sync-blue);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    mark.search-hit {
+      background: var(--mark-bg);
+      color: inherit;
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+
+    .note-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      margin-top: 5px;
+      font-size: 11px;
+      opacity: 0.72;
+    }
+
+    .sync-tick-synced {
+      color: var(--sync-blue);
+      display: inline-flex;
+    }
+
+    /* Composer */
+    .composer-outer {
+      background: var(--surface);
+      border-top: 1px solid var(--outline);
+      padding: 10px 14px 12px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .composer-inner {
+      max-width: 860px;
+      margin: 0 auto;
+      position: relative;
+    }
+
+    .mention-popup {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(100% + 8px);
+      background: var(--surface-elevated);
+      border: 1px solid var(--outline);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      max-height: 210px;
+      overflow-y: auto;
+      padding: 6px;
+      z-index: 30;
+    }
+
+    .mention-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 14px;
+      text-align: left;
+    }
+
+    .mention-item:hover, .mention-item.selected {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .editing-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: var(--primary-soft);
+      border-left: 3px solid var(--primary);
+      font-size: 13px;
+    }
+
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      flex-wrap: wrap;
+    }
+
+    .composer-tools-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip-btn {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--primary);
+      color: var(--text-primary);
+    }
+
+    .composer-hint {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .composer-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .composer-textarea {
+      flex: 1;
+      min-height: 46px;
+      max-height: 180px;
+      resize: none;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      border-radius: 16px;
+      padding: 11px 14px;
+      font-family: var(--font-note);
+      font-size: 15px;
+      line-height: 1.45;
+      outline: none;
+      overflow-y: auto;
+    }
+
+    .composer-textarea:focus {
+      border-color: var(--primary);
+    }
+
+    .send-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: var(--primary-on);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .send-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    /* Empty States */
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      max-width: 340px;
+      padding: 36px 20px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: var(--surface-variant);
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .empty-state h3 {
+      color: var(--text-primary);
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+
+    .empty-state p {
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* Archive & Settings Views */
+    .page-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+    }
+
+    .page-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      margin-bottom: 8px;
+      padding-left: 4px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .theme-segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .seg-btn {
+      padding: 11px 10px;
+      border-radius: 12px;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .swatch-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid var(--outline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: transform 0.1s ease;
+    }
+
+    .swatch-btn:hover {
+      transform: scale(1.08);
+    }
+
+    .swatch-btn.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--outline);
+      margin: 14px 0;
+    }
+
+    .font-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .font-option:hover {
+      background: var(--surface-variant);
+    }
+
+    .font-option input[type="radio"] {
+      accent-color: var(--primary);
+      width: 16px;
+      height: 16px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+    }
+
+    .archive-card {
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .archive-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--outline);
+    }
+
+    .account-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .avatar-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .avatar-circle img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 200;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 430px;
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      font-family: 'Plus Jakarta Sans', var(--font-ui);
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      margin-top: 12px;
+    }
+
+    .text-input {
+      width: 100%;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--primary);
+    }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .icon-choice {
+      height: 40px;
+      border-radius: 10px;
+      background: var(--surface-variant);
+      border: 1px solid var(--outline);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+    }
+
+    .icon-choice.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--surface-elevated);
+      border: 1px solid var(--outline);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .toast-action {
+      color: var(--primary);
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 12px;
+    }
+
+    @media (max-width: 840px) {
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        transform: translateX(-100%);
+      }
+      .sidebar.open {
+        transform: translateX(0);
+      }
+      .sidebar-backdrop.open {
+        display: block;
+      }
+      .note-bubble {
+        max-width: 94%;
+      }
+      .composer-hint {
+        display: none;
+      }
+      .folder-row-actions {
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Boot Loader -->
+  <div id="boot-screen">
+    <div class="spinner" aria-label="Loading ChatNotes"></div>
+    <div style="font-size:13px; color: var(--text-secondary);">Connecting to Cloud Sync…</div>
+  </div>
+
+  <!-- Auth Screen -->
+  <main id="auth-screen" class="hidden">
+    <div class="auth-card">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg width="46" height="46" viewBox="0 0 64 64" fill="none">
+          <rect x="6" y="6" width="52" height="40" rx="11" fill="#25D366" />
+          <path d="M39 45 L53 58 L51 45 Z" fill="#25D366" />
+          <rect x="15" y="16" width="34" height="4.5" rx="2.25" fill="#FFFFFF" />
+          <rect x="15" y="25" width="25" height="4.5" rx="2.25" fill="#FFFFFF" />
+          <rect x="15" y="34" width="18" height="4.5" rx="2.25" fill="#FFFFFF" />
+        </svg>
+      </div>
+      <h1 class="auth-title">ChatNotes</h1>
+      <p class="auth-tagline">Fast chat-style notes synced in real time across Android &amp; Web</p>
+
+      <div id="file-protocol-warning" class="alert-box alert-warn hidden">
+        <strong>Serve over HTTP/HTTPS to sign in:</strong> Google Sign-In requires a web origin rather than <code>file://</code>. Run <code>python3 -m http.server 5500</code> inside this folder and open <code>http://localhost:5500</code>, or deploy to Firebase Hosting / Netlify.
+      </div>
+
+      <div id="auth-error-box" class="alert-box alert-error hidden"></div>
+
+      <div class="auth-features">
+        <div class="auth-feature-row">
+          <div class="auth-feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+          </div>
+          <span>Instant chat composer — tap, type, and send</span>
+        </div>
+        <div class="auth-feature-row">
+          <div class="auth-feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+          </div>
+          <span>Organize ideas into color-coded folders &amp; checklists</span>
+        </div>
+        <div class="auth-feature-row">
+          <div class="auth-feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.18 9l1.41 1.41L10 17z"/></svg>
+          </div>
+          <span>Auto-syncs with your Android ChatNotes on the same Google email</span>
+        </div>
+        <div class="auth-feature-row">
+          <div class="auth-feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/></svg>
+          </div>
+          <span>OLED dark mode, custom .ttf fonts &amp; JSON backup</span>
+        </div>
+      </div>
+
+      <button id="google-signin-btn" class="btn-primary btn-full" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.24-.92 2.29-1.97 2.99v2.48h3.18c1.86-1.71 2.93-4.24 2.93-7.24 0-.39-.04-.78-.23-1.15z"/>
+          <path d="M12.17 21c2.65 0 4.88-.88 6.5-2.39l-3.18-2.48c-.88.59-2 .94-3.32.94-2.55 0-4.72-1.72-5.49-4.04H3.4v2.56A9.82 9.82 0 0 0 12.17 21z"/>
+          <path d="M6.68 13.03a5.88 5.88 0 0 1 0-3.78V6.69H3.4a9.82 9.82 0 0 0 0 8.9l3.28-2.56z"/>
+          <path d="M12.17 5.21c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.27 14.82 1.3 12.17 1.3A9.82 9.82 0 0 0 3.4 6.69l3.28 2.56c.77-2.32 2.94-4.04 5.49-4.04z"/>
+        </svg>
+        <span id="google-signin-label">Sign in with Google</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- Main Authenticated App Shell -->
+  <div id="app-shell" class="hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Folders and Navigation">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="#0A1412" />
+            <rect x="11" y="11" width="42" height="33" rx="9" fill="#25D366" />
+            <path d="M38 43 L50 53 L48 43 Z" fill="#25D366" />
+            <rect x="18" y="19" width="28" height="3.5" rx="1.75" fill="#FFFFFF" />
+            <rect x="18" y="26.5" width="21" height="3.5" rx="1.75" fill="#FFFFFF" />
+            <rect x="18" y="34" width="15" height="3.5" rx="1.75" fill="#FFFFFF" />
+          </svg>
+          <span class="sidebar-brand-title">ChatNotes</span>
+        </div>
+        <span id="sync-status-pill" class="sync-pill" title="Real-time Firestore sync status">
+          <span class="sync-dot"></span>
+          <span id="sync-status-text">Synced</span>
+        </span>
+      </div>
+
+      <div class="sidebar-scroll">
+        <button id="nav-all-notes" class="nav-item active" type="button">
+          <span class="nav-icon-badge" style="color: var(--primary);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+          </span>
+          <span class="nav-label">All Notes</span>
+          <span id="all-notes-count" class="nav-count">0</span>
+        </button>
+
+        <div class="sidebar-section-head">
+          <span>Folders</span>
+          <button id="new-folder-btn" class="sidebar-mini-btn" type="button">+ New</button>
+        </div>
+        <div id="folders-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="nav-archive" class="nav-item" type="button">
+          <span class="nav-icon-badge" style="color: var(--danger);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>
+          </span>
+          <span class="nav-label">Archive</span>
+          <span id="archive-count" class="nav-count">0</span>
+        </button>
+
+        <button id="nav-settings" class="nav-item" type="button">
+          <span class="nav-icon-badge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.484.484 0 0 0 14.4 2h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+          </span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Main Area -->
+    <section class="main-pane">
+      <!-- CHAT VIEW -->
+      <div id="view-chat" style="display:flex; flex-direction:column; height:100%;">
+        <header class="topbar">
+          <button class="icon-btn mobile-menu-btn" data-open-sidebar type="button" aria-label="Open folders">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <div class="topbar-title-wrap">
+            <div id="chat-header-title" class="topbar-title">All Notes</div>
+            <div id="chat-header-subtitle" class="topbar-sub">0 notes · Real-time cloud sync</div>
+          </div>
+          <button id="toggle-search-btn" class="icon-btn" type="button" title="Search notes" aria-label="Search notes">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          </button>
+          <button id="toggle-pinned-btn" class="icon-btn" type="button" title="Show pinned only" aria-label="Filter pinned notes">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
+          </button>
+          <button id="toggle-select-btn" class="icon-btn" type="button" title="Select multiple notes" aria-label="Select multiple notes">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"/></svg>
+          </button>
+        </header>
+
+        <div id="search-bar-wrap" class="search-bar-wrap hidden">
+          <input id="search-input" class="search-input" type="search" placeholder="Search notes across current view…" autocomplete="off" />
+          <button id="clear-search-btn" class="icon-btn" type="button" aria-label="Clear search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+          </button>
+        </div>
+
+        <div id="selection-bar" class="selection-bar hidden">
+          <span id="selection-count-label" style="font-size:13px; font-weight:700;">0 selected</span>
+          <div class="selection-bar-actions">
+            <button id="bulk-select-all-btn" class="chip-btn" type="button">Select all</button>
+            <button id="bulk-copy-btn" class="chip-btn" type="button">Copy</button>
+            <button id="bulk-move-btn" class="chip-btn" type="button">Move</button>
+            <button id="bulk-archive-btn" class="chip-btn" type="button" style="color: var(--danger);">Archive</button>
+            <button id="bulk-cancel-btn" class="chip-btn" type="button">Done</button>
+          </div>
+        </div>
+
+        <div id="feed-scroll" class="feed-scroll">
+          <div id="feed-inner" class="feed-inner"></div>
+        </div>
+
+        <div class="composer-outer">
+          <div class="composer-inner">
+            <div id="mention-popup" class="mention-popup hidden" role="listbox" aria-label="Mention folder"></div>
+
+            <div id="editing-banner" class="editing-banner hidden">
+              <div>
+                <strong style="color: var(--primary);">Editing note</strong>
+                <span id="editing-preview" style="color: var(--text-secondary); margin-left: 8px;"></span>
+              </div>
+              <button id="cancel-edit-btn" class="icon-btn sm" type="button" aria-label="Cancel edit">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+
+            <div class="composer-toolbar">
+              <div class="composer-tools-left">
+                <button id="insert-bullet-btn" class="chip-btn" type="button" title="Insert bullet list (- )">• Bullet</button>
+                <button id="insert-check-btn" class="chip-btn" type="button" title="Insert clickable checklist (* )">☐ Checklist</button>
+                <button id="composer-color-btn" class="chip-btn" type="button" title="Bubble background color">
+                  <span id="composer-color-dot" style="width:10px;height:10px;border-radius:50%;background:var(--bubble-bg);border:1px solid var(--outline);"></span>
+                  Color
+                </button>
+              </div>
+              <span class="composer-hint">Type @Folder to route · Enter to send · Shift+Enter new line</span>
+            </div>
+
+            <div class="composer-row">
+              <textarea id="composer-input" class="composer-textarea" rows="1" placeholder="Type a note… (- bullet, * checklist, @folder)" maxlength="20000"></textarea>
+              <button id="send-note-btn" class="send-btn" type="button" aria-label="Send note" disabled>
+                <svg id="send-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ARCHIVE VIEW -->
+      <div id="view-archive" class="hidden" style="display:flex; flex-direction:column; height:100%;">
+        <header class="topbar">
+          <button class="icon-btn mobile-menu-btn" data-open-sidebar type="button" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <div class="topbar-title-wrap">
+            <div class="topbar-title">Archive</div>
+            <div id="archive-header-sub" class="topbar-sub">0 archived notes</div>
+          </div>
+          <button id="empty-archive-btn" class="btn-danger-outline" type="button" style="height:36px; font-size:13px; padding:0 12px;">Empty Archive</button>
+        </header>
+        <div class="page-scroll">
+          <div id="archive-list" class="page-inner"></div>
+        </div>
+      </div>
+
+      <!-- SETTINGS VIEW -->
+      <div id="view-settings" class="hidden" style="display:flex; flex-direction:column; height:100%;">
+        <header class="topbar">
+          <button class="icon-btn mobile-menu-btn" data-open-sidebar type="button" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <div class="topbar-title-wrap">
+            <div class="topbar-title">Settings</div>
+            <div class="topbar-sub">Appearance, typography, backup &amp; cloud account</div>
+          </div>
+        </header>
+        <div class="page-scroll">
+          <div class="page-inner">
+            <!-- Appearance -->
+            <div>
+              <div class="section-title">Appearance</div>
+              <div class="card">
+                <div class="theme-segmented">
+                  <button class="seg-btn" data-theme-choice="dark" type="button">OLED Black</button>
+                  <button class="seg-btn" data-theme-choice="light" type="button">Light</button>
+                  <button class="seg-btn" data-theme-choice="system" type="button">System</button>
+                </div>
+                <div class="divider"></div>
+                <div style="font-size:13px; font-weight:600;">Default note background</div>
+                <div id="default-bg-swatches" class="swatch-row"></div>
+              </div>
+            </div>
+
+            <!-- Typography -->
+            <div>
+              <div class="section-title">Typography &amp; Custom Font</div>
+              <div class="card">
+                <div style="display:flex; justify-content:flex-end; margin-bottom:14px;">
+                  <div id="font-preview-bubble" class="note-bubble" style="max-width:100%; width:100%;">
+                    <div class="note-content">The quick brown fox jumps — বাংলা ইউনিকোড ✓ 123</div>
+                    <div class="note-footer">
+                      <span>Just now</span>
+                      <span class="sync-tick-synced">✓✓</span>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="btn-primary btn-full" style="height:44px; font-size:14px; cursor:pointer; margin-bottom:12px;">
+                  Upload .ttf / .otf Font
+                  <input id="custom-font-file" type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+                </label>
+
+                <div id="font-options-list"></div>
+
+                <div class="divider"></div>
+                <div class="slider-row">
+                  <span>Note text size</span>
+                  <span id="font-size-readout" style="color: var(--primary);">15 px</span>
+                </div>
+                <input id="font-size-slider" type="range" min="13" max="22" step="1" value="15" />
+              </div>
+            </div>
+
+            <!-- Backup & Restore -->
+            <div>
+              <div class="section-title">Backup &amp; Restore (JSON)</div>
+              <div class="card">
+                <p style="font-size:13px; color: var(--text-secondary); margin-bottom:8px;">
+                  Export all folders, active notes, and archived notes to a ChatNotes JSON file compatible with the Android app, or import a backup.
+                </p>
+                <div id="backup-counts" style="font-size:13px; font-weight:600; color: var(--primary); margin-bottom:14px;"></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                  <button id="export-json-btn" class="btn-primary" type="button" style="height:44px; font-size:14px;">Export JSON</button>
+                  <label class="btn-outline" style="cursor:pointer; border-color: var(--primary); color: var(--primary);">
+                    Import JSON
+                    <input id="import-json-file" type="file" accept=".json,application/json" class="hidden" />
+                  </label>
+                </div>
+                <div id="backup-status-msg" class="hidden" style="margin-top:12px; font-size:13px; padding:10px 12px; border-radius:10px; background: var(--surface-variant);"></div>
+              </div>
+            </div>
+
+            <!-- Cloud Sync & Account -->
+            <div>
+              <div class="section-title">Cloud Sync &amp; Account</div>
+              <div class="card">
+                <div class="account-row">
+                  <div id="account-avatar" class="avatar-circle">U</div>
+                  <div style="min-width:0; flex:1;">
+                    <div id="account-name" style="font-weight:700; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+                    <div id="account-email" style="font-size:13px; color: var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+                    <div id="account-sync-detail" style="font-size:12px; color: var(--primary); font-weight:600; margin-top:2px;">Real-time cloud sync active</div>
+                  </div>
+                </div>
+                <p style="font-size:12px; color: var(--text-secondary); margin-top:10px;">
+                  Signed-in Google accounts automatically sync notes and folders in real time between ChatNotes Android and ChatNotes Web.
+                </p>
+                <div style="margin-top:14px;">
+                  <button id="sign-out-btn" class="btn-danger-outline btn-full" type="button">Sign out</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- About -->
+            <div>
+              <div class="section-title">About</div>
+              <div class="card">
+                <div style="font-weight:700; font-size:15px; margin-bottom:4px;">ChatNotes Web v1.0</div>
+                <div style="font-size:13px; color: var(--text-secondary);">&lt;/&gt; Credit: Shafin Al Asad Protic &lt;/&gt; | www.facebook.com/shafin.protic</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div id="modal-box" class="modal-box"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      onAuthStateChanged,
+      signOut
+    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+    import {
+      initializeFirestore,
+      getFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      writeBatch,
+      onSnapshot,
+      serverTimestamp,
+      Timestamp
+    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+    // =========================================================================
+    // Firebase Configuration — Matches Android app's provisioned project & named DB
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyDkRdgxMcqfgLl31OVAoYopZLTh9qFMeFI',
+      authDomain: 'gen-lang-client-0557129362.firebaseapp.com',
+      projectId: 'gen-lang-client-0557129362',
+      storageBucket: 'gen-lang-client-0557129362.firebasestorage.app',
+      messagingSenderId: '1093123735652'
+    };
+    const FIRESTORE_DATABASE_ID = 'ai-studio-android-chatnote-49e70b0c-07a8-400d-9d37-14d6a8a1a628';
+
+    // Constants mirroring Android NoteModels.kt & firestore.rules
+    const ALL_NOTES_FOLDER_ID = '__all__';
+    const QUICK_NOTES_FOLDER_ID = 'quick_notes';
+    const QUICK_NOTES_FOLDER_NAME = 'Quick Notes';
+    const VALID_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+    const VALID_HEX_REGEX = /^#[0-9a-fA-F]{3,8}$/;
+    const MAX_NOTE_LENGTH = 20000;
+    const MAX_FOLDER_NAME_LENGTH = 50;
+    const MAX_BATCH_SIZE = 400;
+    const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+
+    const FOLDER_ACCENT_COLORS = [
+      '#25D366', '#22C55E', '#14B8A6', '#06B6D4', '#0EA5E9', '#3B82F6',
+      '#6366F1', '#8B5CF6', '#EC4899', '#F97316', '#EAB308', '#84CC16', '#78909C'
+    ];
+
+    const FOLDER_ICON_KEYS = [
+      'bolt', 'folder', 'book', 'check_circle', 'checklist', 'link',
+      'lock', 'work', 'lightbulb', 'bookmark', 'code', 'favorite'
+    ];
+
+    const NOTE_BG_PRESETS = [
+      { hex: '', label: 'Default' },
+      { hex: '#063D34', label: 'Emerald' },
+      { hex: '#112A46', label: 'Ocean' },
+      { hex: '#2B193D', label: 'Plum' },
+      { hex: '#3A1F1D', label: 'Crimson' },
+      { hex: '#382B09', label: 'Amber' },
+      { hex: '#163322', label: 'Forest' },
+      { hex: '#1C252C', label: 'Slate' },
+      { hex: '#2E1B2B', label: 'Berry' },
+      { hex: '#FFF8C5', label: 'Sticky' },
+      { hex: '#D9FDD3', label: 'Mint' },
+      { hex: '#DCEEFF', label: 'Sky' },
+      { hex: '#FCE4EC', label: 'Blush' }
+    ];
+
+    const BUILT_IN_FONTS = [
+      { id: 'inter', name: 'Inter', stack: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" },
+      { id: 'jakarta', name: 'Plus Jakarta Sans', stack: "'Plus Jakarta Sans', -apple-system, sans-serif" },
+      { id: 'mono', name: 'JetBrains Mono', stack: "'JetBrains Mono', ui-monospace, monospace" },
+      { id: 'system', name: 'System Default', stack: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }
+    ];
+
+    const ICON_PATHS = {
+      bolt: 'M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z',
+      folder: 'M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
+      book: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z',
+      check_circle: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
+      checklist: 'M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11L2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z',
+      link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z',
+      lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+      work: 'M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-2 .89-2 2v11c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z',
+      lightbulb: 'M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z',
+      bookmark: 'M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z',
+      code: 'M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z',
+      favorite: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'
+    };
+
+    // =========================================================================
+    // Firebase Initialization
+    // =========================================================================
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    let db;
+    try {
+      db = initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager()
+          })
+        },
+        FIRESTORE_DATABASE_ID
+      );
+    } catch {
+      db = getFirestore(app, FIRESTORE_DATABASE_ID);
+    }
+
+    // =========================================================================
+    // Application State
+    // =========================================================================
+    const PREFS_KEY = 'chatnotes_web_prefs_v1';
+    const state = {
+      user: null,
+      folders: [],
+      notes: [], // [{ id, content, folderId, folderName, archived, pinned, edited, bgColorHex, createdAtMs, updatedAtMs, archivedAtMs, hasPendingWrites }]
+      syncStatus: 'synced', // 'synced' | 'syncing' | 'offline'
+      activeView: 'chat', // 'chat' | 'archive' | 'settings'
+      selectedFolderId: ALL_NOTES_FOLDER_ID,
+      searchOpen: false,
+      searchQuery: '',
+      pinnedOnly: false,
+      selectionMode: false,
+      selectedNoteIds: new Set(),
+      editingNoteId: null,
+      composerBgHex: '',
+      mentionState: null, // { start, end, matches, selectedIdx }
+      unsubFolders: null,
+      unsubNotes: null,
+      customFontName: null,
+      prefs: loadPrefs()
+    };
+
+    function loadPrefs() {
+      const defaults = {
+        theme: 'dark',
+        fontId: 'inter',
+        fontSize: 15,
+        defaultNoteBgHex: ''
+      };
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        return {
+          theme: ['dark', 'light', 'system'].includes(parsed.theme) ? parsed.theme : 'dark',
+          fontId: typeof parsed.fontId === 'string' ? parsed.fontId : 'inter',
+          fontSize: Number.isFinite(parsed.fontSize) ? Math.min(22, Math.max(13, parsed.fontSize)) : 15,
+          defaultNoteBgHex: typeof parsed.defaultNoteBgHex === 'string' && VALID_HEX_REGEX.test(parsed.defaultNoteBgHex)
+            ? parsed.defaultNoteBgHex
+            : ''
+        };
+      } catch {
+        return defaults;
+      }
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+      } catch {
+        // Ignore storage quota errors in restricted browsing modes
+      }
+    }
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const els = {
+      bootScreen: document.getElementById('boot-screen'),
+      authScreen: document.getElementById('auth-screen'),
+      fileProtocolWarning: document.getElementById('file-protocol-warning'),
+      authErrorBox: document.getElementById('auth-error-box'),
+      googleSignInBtn: document.getElementById('google-signin-btn'),
+      googleSignInLabel: document.getElementById('google-signin-label'),
+      appShell: document.getElementById('app-shell'),
+      sidebar: document.getElementById('sidebar'),
+      sidebarBackdrop: document.getElementById('sidebar-backdrop'),
+      syncPill: document.getElementById('sync-status-pill'),
+      syncText: document.getElementById('sync-status-text'),
+      navAllNotes: document.getElementById('nav-all-notes'),
+      allNotesCount: document.getElementById('all-notes-count'),
+      newFolderBtn: document.getElementById('new-folder-btn'),
+      foldersList: document.getElementById('folders-list'),
+      navArchive: document.getElementById('nav-archive'),
+      archiveCount: document.getElementById('archive-count'),
+      navSettings: document.getElementById('nav-settings'),
+      viewChat: document.getElementById('view-chat'),
+      viewArchive: document.getElementById('view-archive'),
+      viewSettings: document.getElementById('view-settings'),
+      chatHeaderTitle: document.getElementById('chat-header-title'),
+      chatHeaderSub: document.getElementById('chat-header-subtitle'),
+      toggleSearchBtn: document.getElementById('toggle-search-btn'),
+      togglePinnedBtn: document.getElementById('toggle-pinned-btn'),
+      toggleSelectBtn: document.getElementById('toggle-select-btn'),
+      searchBarWrap: document.getElementById('search-bar-wrap'),
+      searchInput: document.getElementById('search-input'),
+      clearSearchBtn: document.getElementById('clear-search-btn'),
+      selectionBar: document.getElementById('selection-bar'),
+      selectionCountLabel: document.getElementById('selection-count-label'),
+      bulkSelectAllBtn: document.getElementById('bulk-select-all-btn'),
+      bulkCopyBtn: document.getElementById('bulk-copy-btn'),
+      bulkMoveBtn: document.getElementById('bulk-move-btn'),
+      bulkArchiveBtn: document.getElementById('bulk-archive-btn'),
+      bulkCancelBtn: document.getElementById('bulk-cancel-btn'),
+      feedScroll: document.getElementById('feed-scroll'),
+      feedInner: document.getElementById('feed-inner'),
+      mentionPopup: document.getElementById('mention-popup'),
+      editingBanner: document.getElementById('editing-banner'),
+      editingPreview: document.getElementById('editing-preview'),
+      cancelEditBtn: document.getElementById('cancel-edit-btn'),
+      insertBulletBtn: document.getElementById('insert-bullet-btn'),
+      insertCheckBtn: document.getElementById('insert-check-btn'),
+      composerColorBtn: document.getElementById('composer-color-btn'),
+      composerColorDot: document.getElementById('composer-color-dot'),
+      composerInput: document.getElementById('composer-input'),
+      sendNoteBtn: document.getElementById('send-note-btn'),
+      archiveHeaderSub: document.getElementById('archive-header-sub'),
+      emptyArchiveBtn: document.getElementById('empty-archive-btn'),
+      archiveList: document.getElementById('archive-list'),
+      defaultBgSwatches: document.getElementById('default-bg-swatches'),
+      fontPreviewBubble: document.getElementById('font-preview-bubble'),
+      customFontFile: document.getElementById('custom-font-file'),
+      fontOptionsList: document.getElementById('font-options-list'),
+      fontSizeSlider: document.getElementById('font-size-slider'),
+      fontSizeReadout: document.getElementById('font-size-readout'),
+      backupCounts: document.getElementById('backup-counts'),
+      exportJsonBtn: document.getElementById('export-json-btn'),
+      importJsonFile: document.getElementById('import-json-file'),
+      backupStatusMsg: document.getElementById('backup-status-msg'),
+      accountAvatar: document.getElementById('account-avatar'),
+      accountName: document.getElementById('account-name'),
+      accountEmail: document.getElementById('account-email'),
+      accountSyncDetail: document.getElementById('account-sync-detail'),
+      signOutBtn: document.getElementById('sign-out-btn'),
+      modalOverlay: document.getElementById('modal-overlay'),
+      modalBox: document.getElementById('modal-box'),
+      toastContainer: document.getElementById('toast-container')
+    };
+
+    // =========================================================================
+    // Safe DOM & Utility Helpers (Zero innerHTML for untrusted user data)
+    // =========================================================================
+    function createSvgIcon(pathD, size = 16) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('width', String(size));
+      svg.setAttribute('height', String(size));
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', pathD);
+      svg.appendChild(path);
+      return svg;
+    }
+
+    function createFolderSvg(iconKey, size = 16) {
+      return createSvgIcon(ICON_PATHS[iconKey] || ICON_PATHS.folder, size);
+    }
+
+    function sanitizeHex(raw, fallback = '') {
+      if (typeof raw !== 'string') return fallback;
+      const trimmed = raw.trim();
+      if (!trimmed) return fallback;
+      const withHash = trimmed.startsWith('#') ? trimmed : '#' + trimmed;
+      return VALID_HEX_REGEX.test(withHash) ? withHash : fallback;
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      if (clean.length === 3) {
+        return {
+          r: parseInt(clean[0] + clean[0], 16),
+          g: parseInt(clean[1] + clean[1], 16),
+          b: parseInt(clean[2] + clean[2], 16)
+        };
+      }
+      if (clean.length === 6) {
+        return {
+          r: parseInt(clean.slice(0, 2), 16),
+          g: parseInt(clean.slice(2, 4), 16),
+          b: parseInt(clean.slice(4, 6), 16)
+        };
+      }
+      return null;
+    }
+
+    function isLightColor(hex) {
+      const rgb = hexToRgb(hex);
+      if (!rgb) return false;
+      const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+      return luminance > 0.58;
+    }
+
+    function applyBubbleColor(el, bgHex) {
+      const safe = sanitizeHex(bgHex, '');
+      if (!safe) {
+        el.style.background = '';
+        el.style.borderColor = '';
+        el.style.color = '';
+        return;
+      }
+      el.style.background = safe;
+      const light = isLightColor(safe);
+      el.style.borderColor = light ? 'rgba(17, 27, 33, 0.18)' : 'rgba(255, 255, 255, 0.14)';
+      el.style.color = light ? '#111B21' : '#F2F5F7';
+    }
+
+    function showToast(message, actionLabel = null, onAction = null) {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      const msgSpan = document.createElement('span');
+      msgSpan.textContent = message;
+      toast.appendChild(msgSpan);
+
+      if (actionLabel && onAction) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-action';
+        btn.textContent = actionLabel;
+        btn.addEventListener('click', () => {
+          onAction();
+          toast.remove();
+        });
+        toast.appendChild(btn);
+      }
+
+      els.toastContainer.appendChild(toast);
+      setTimeout(() => toast.remove(), actionLabel ? 5000 : 2800);
+    }
+
+    function formatTime(ms) {
+      if (!ms) return 'Just now';
+      return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+    }
+
+    function formatDateDivider(ms) {
+      if (!ms) return 'Today';
+      const d = new Date(ms);
+      const now = new Date();
+      const startOfDay = (dt) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+      const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+      if (diffDays === 0) return 'Today';
+      if (diffDays === 1) return 'Yesterday';
+      return new Intl.DateTimeFormat(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+      }).format(d);
+    }
+
+    function formatDateKey(ms) {
+      const d = new Date(ms || Date.now());
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }
+
+    function normalizeFolderNameKey(name) {
+      return String(name || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    // =========================================================================
+    // Smart Text Processor (1:1 parity with Android SmartTextProcessor.kt)
+    // =========================================================================
+    function parseSmartLines(content) {
+      if (!content) return { lines: [], hasRich: false, totalCheck: 0, doneCheck: 0 };
+      const rawLines = content.split('\n');
+      let hasRich = false;
+      let totalCheck = 0;
+      let doneCheck = 0;
+      const lines = rawLines.map((rawLine, index) => {
+        const raw = rawLine.replace(/\r$/, '');
+        const trimmedStart = raw.trimStart();
+        if (/^\[x\] /i.test(trimmedStart)) {
+          hasRich = true; totalCheck++; doneCheck++;
+          return { type: 'checklist', lineIndex: index, text: trimmedStart.slice(4), checked: true };
+        }
+        if (trimmedStart.startsWith('☑')) {
+          hasRich = true; totalCheck++; doneCheck++;
+          return { type: 'checklist', lineIndex: index, text: trimmedStart.slice(1).trimStart(), checked: true };
+        }
+        if (trimmedStart.startsWith('* ')) {
+          hasRich = true; totalCheck++;
+          return { type: 'checklist', lineIndex: index, text: trimmedStart.slice(2), checked: false };
+        }
+        if (trimmedStart.startsWith('[ ] ')) {
+          hasRich = true; totalCheck++;
+          return { type: 'checklist', lineIndex: index, text: trimmedStart.slice(4), checked: false };
+        }
+        if (trimmedStart.startsWith('☐')) {
+          hasRich = true; totalCheck++;
+          return { type: 'checklist', lineIndex: index, text: trimmedStart.slice(1).trimStart(), checked: false };
+        }
+        if (trimmedStart.startsWith('- ') || trimmedStart.startsWith('• ')) {
+          hasRich = true;
+          return { type: 'bullet', text: trimmedStart.slice(2) };
+        }
+        return { type: 'plain', text: raw };
+      });
+      return { lines, hasRich, totalCheck, doneCheck };
+    }
+
+    function toggleChecklistLine(content, lineIndex) {
+      const rawLines = content.split('\n').map(l => l.replace(/\r$/, ''));
+      if (lineIndex < 0 || lineIndex >= rawLines.length) return content;
+      const line = rawLines[lineIndex];
+      const trimmedStart = line.trimStart();
+      const indent = line.slice(0, line.length - trimmedStart.length);
+      if (/^\[x\] /i.test(trimmedStart)) {
+        rawLines[lineIndex] = `${indent}* ${trimmedStart.slice(4)}`;
+      } else if (trimmedStart.startsWith('☑')) {
+        rawLines[lineIndex] = `${indent}* ${trimmedStart.slice(1).trimStart()}`;
+      } else if (trimmedStart.startsWith('* ')) {
+        rawLines[lineIndex] = `${indent}[x] ${trimmedStart.slice(2)}`;
+      } else if (trimmedStart.startsWith('[ ] ')) {
+        rawLines[lineIndex] = `${indent}[x] ${trimmedStart.slice(4)}`;
+      } else if (trimmedStart.startsWith('☐')) {
+        rawLines[lineIndex] = `${indent}[x] ${trimmedStart.slice(1).trimStart()}`;
+      }
+      return rawLines.join('\n');
+    }
+
+    function extractLeadingFolderMention(content, folders) {
+      const trimmed = content.trimStart();
+      if (!trimmed.startsWith('@') || folders.length === 0) return { folder: null, content };
+      const sorted = [...folders].sort((a, b) => b.name.length - a.name.length);
+      for (const folder of sorted) {
+        const token = '@' + folder.name;
+        if (trimmed.slice(0, token.length).toLowerCase() === token.toLowerCase()) {
+          const nextChar = trimmed[token.length];
+          if (nextChar && /\s/.test(nextChar)) {
+            const rest = trimmed.slice(token.length).trimStart();
+            if (rest.length > 0) return { folder, content: rest };
+          }
+        }
+      }
+      return { folder: null, content };
+    }
+
+    // Safe text renderer: supports clickable http(s) links and search highlights via DOM nodes only
+    function appendHighlightedText(container, text, query) {
+      if (!query) {
+        container.appendChild(document.createTextNode(text));
+        return;
+      }
+      const lowerText = text.toLowerCase();
+      const lowerQuery = query.toLowerCase();
+      let pos = 0;
+      while (pos < text.length) {
+        const idx = lowerText.indexOf(lowerQuery, pos);
+        if (idx === -1) {
+          container.appendChild(document.createTextNode(text.slice(pos)));
+          break;
+        }
+        if (idx > pos) {
+          container.appendChild(document.createTextNode(text.slice(pos, idx)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'search-hit';
+        mark.textContent = text.slice(idx, idx + query.length);
+        container.appendChild(mark);
+        pos = idx + query.length;
+      }
+    }
+
+    function appendSafeLinkedText(container, text, query) {
+      const urlRegex = /https?:\/\/[^\s<>()]+/gi;
+      let lastIdx = 0;
+      let match;
+      while ((match = urlRegex.exec(text)) !== null) {
+        if (match.index > lastIdx) {
+          appendHighlightedText(container, text.slice(lastIdx, match.index), query);
+        }
+        const rawUrl = match[0].replace(/[.,!?;:]+$/, '');
+        const trailing = match[0].slice(rawUrl.length);
+        let safeUrl = null;
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            safeUrl = parsed.href;
+          }
+        } catch {
+          safeUrl = null;
+        }
+        if (safeUrl) {
+          const a = document.createElement('a');
+          a.className = 'note-link';
+          a.href = safeUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          appendHighlightedText(a, rawUrl, query);
+          a.addEventListener('click', (e) => e.stopPropagation());
+          container.appendChild(a);
+          if (trailing) appendHighlightedText(container, trailing, query);
+        } else {
+          appendHighlightedText(container, match[0], query);
+        }
+        lastIdx = match.index + match[0].length;
+      }
+      if (lastIdx < text.length) {
+        appendHighlightedText(container, text.slice(lastIdx), query);
+      }
+    }
+
+    // =========================================================================
+    // Theme & Typography Application
+    // =========================================================================
+    const systemDarkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function applyThemeAndTypography() {
+      const effectiveTheme = state.prefs.theme === 'system'
+        ? (systemDarkMedia.matches ? 'dark' : 'light')
+        : state.prefs.theme;
+      document.documentElement.setAttribute('data-theme', effectiveTheme);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute('content', effectiveTheme === 'dark' ? '#000000' : '#FFFFFF');
+
+      let fontStack = BUILT_IN_FONTS[0].stack;
+      if (state.prefs.fontId === 'custom' && state.customFontName) {
+        fontStack = `'ChatNotesCustomFont', 'Inter', sans-serif`;
+      } else {
+        const found = BUILT_IN_FONTS.find(f => f.id === state.prefs.fontId);
+        if (found) fontStack = found.stack;
+      }
+      document.documentElement.style.setProperty('--font-note', fontStack);
+      document.documentElement.style.setProperty('--note-font-size', `${state.prefs.fontSize}px`);
+
+      document.querySelectorAll('[data-theme-choice]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.themeChoice === state.prefs.theme);
+      });
+      els.fontSizeSlider.value = String(state.prefs.fontSize);
+      els.fontSizeReadout.textContent = `${state.prefs.fontSize} px`;
+      applyBubbleColor(els.fontPreviewBubble, state.prefs.defaultNoteBgHex);
+      updateComposerColorDot();
+    }
+
+    systemDarkMedia.addEventListener('change', () => {
+      if (state.prefs.theme === 'system') applyThemeAndTypography();
+    });
+
+    function updateComposerColorDot() {
+      const hex = state.composerBgHex || state.prefs.defaultNoteBgHex;
+      if (hex && VALID_HEX_REGEX.test(hex)) {
+        els.composerColorDot.style.background = hex;
+      } else {
+        els.composerColorDot.style.background = 'var(--bubble-bg)';
+      }
+    }
+
+    // =========================================================================
+    // Firestore Data Layer (100% aligned with firestore.rules)
+    // =========================================================================
+    function requireUid() {
+      if (!state.user || !state.user.uid) {
+        throw new Error('Please sign in with Google first.');
+      }
+      return state.user.uid;
+    }
+
+    function foldersCol(uid) {
+      return collection(db, 'users', uid, 'folders');
+    }
+
+    function notesCol(uid) {
+      return collection(db, 'users', uid, 'notes');
+    }
+
+    async function ensureDefaultFolder(uid) {
+      try {
+        const ref = doc(db, 'users', uid, 'folders', QUICK_NOTES_FOLDER_ID);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          await setDoc(ref, {
+            name: QUICK_NOTES_FOLDER_NAME,
+            colorHex: '#25D366',
+            iconKey: 'bolt',
+            sortOrder: 0,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        }
+      } catch (err) {
+        console.warn('Could not ensure default folder:', err.message);
+      }
+    }
+
+    function startRealtimeListeners(uid) {
+      stopRealtimeListeners();
+      ensureDefaultFolder(uid);
+
+      state.unsubFolders = onSnapshot(
+        foldersCol(uid),
+        (snapshot) => {
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (!d || typeof d.name !== 'string') return;
+            list.push({
+              id: docSnap.id,
+              name: d.name,
+              colorHex: sanitizeHex(d.colorHex, '#25D366'),
+              iconKey: typeof d.iconKey === 'string' && d.iconKey ? d.iconKey : 'folder',
+              sortOrder: typeof d.sortOrder === 'number' ? d.sortOrder : 0,
+              createdAtMs: d.createdAt?.toMillis ? d.createdAt.toMillis() : null,
+              updatedAtMs: d.updatedAt?.toMillis ? d.updatedAt.toMillis() : null
+            });
+          });
+          list.sort((a, b) => {
+            const ao = a.id === QUICK_NOTES_FOLDER_ID ? -1 : a.sortOrder;
+            const bo = b.id === QUICK_NOTES_FOLDER_ID ? -1 : b.sortOrder;
+            if (ao !== bo) return ao - bo;
+            return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+          });
+          state.folders = list;
+          if (
+            state.selectedFolderId !== ALL_NOTES_FOLDER_ID &&
+            !state.folders.some(f => f.id === state.selectedFolderId)
+          ) {
+            state.selectedFolderId = ALL_NOTES_FOLDER_ID;
+          }
+          renderAll();
+        },
+        (err) => {
+          console.error('Folders listener error:', err);
+          showToast('Sync error loading folders: ' + err.message);
+        }
+      );
+
+      state.unsubNotes = onSnapshot(
+        notesCol(uid),
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            if (!d || typeof d.content !== 'string') return;
+            const createdTs = docSnap.get('createdAt', { serverTimestamps: 'estimate' });
+            const updatedTs = docSnap.get('updatedAt', { serverTimestamps: 'estimate' });
+            const archivedTs = docSnap.get('archivedAt', { serverTimestamps: 'estimate' });
+            list.push({
+              id: docSnap.id,
+              content: d.content,
+              folderId: typeof d.folderId === 'string' ? d.folderId : QUICK_NOTES_FOLDER_ID,
+              folderName: typeof d.folderName === 'string' ? d.folderName : QUICK_NOTES_FOLDER_NAME,
+              archived: Boolean(d.archived),
+              pinned: Boolean(d.pinned),
+              edited: Boolean(d.edited),
+              bgColorHex: sanitizeHex(d.bgColorHex, ''),
+              createdAtMs: createdTs?.toMillis ? createdTs.toMillis() : Date.now(),
+              updatedAtMs: updatedTs?.toMillis ? updatedTs.toMillis() : Date.now(),
+              archivedAtMs: archivedTs?.toMillis ? archivedTs.toMillis() : null,
+              hasPendingWrites: docSnap.metadata.hasPendingWrites
+            });
+          });
+          list.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+          state.notes = list;
+          state.syncStatus = snapshot.metadata.hasPendingWrites
+            ? 'syncing'
+            : (snapshot.metadata.fromCache ? 'offline' : 'synced');
+          renderAll();
+        },
+        (err) => {
+          console.error('Notes listener error:', err);
+          showToast('Sync error loading notes: ' + err.message);
+        }
+      );
+    }
+
+    function stopRealtimeListeners() {
+      if (state.unsubFolders) { state.unsubFolders(); state.unsubFolders = null; }
+      if (state.unsubNotes) { state.unsubNotes(); state.unsubNotes = null; }
+    }
+
+    async function apiCreateFolder(name, colorHex, iconKey) {
+      const uid = requireUid();
+      const cleanName = name.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+      if (!cleanName) throw new Error('Folder name cannot be empty.');
+      const safeColor = sanitizeHex(colorHex, '#25D366');
+      const safeIcon = (iconKey || 'folder').trim().slice(0, 30) || 'folder';
+      const maxOrder = state.folders.reduce((m, f) => Math.max(m, f.sortOrder || 0), 0);
+      const sortOrder = Math.min(100000, Math.max(0, Math.floor(maxOrder + 1)));
+      const docRef = await addDoc(foldersCol(uid), {
+        name: cleanName,
+        colorHex: safeColor,
+        iconKey: safeIcon,
+        sortOrder,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      return docRef.id;
+    }
+
+    async function apiUpdateFolder(folderId, newName, colorHex, iconKey) {
+      const uid = requireUid();
+      if (!VALID_ID_REGEX.test(folderId)) throw new Error('Invalid folder ID.');
+      const cleanName = newName.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+      if (!cleanName) throw new Error('Folder name cannot be empty.');
+      const safeColor = sanitizeHex(colorHex, '#25D366');
+      const safeIcon = (iconKey || 'folder').trim().slice(0, 30) || 'folder';
+
+      await updateDoc(doc(db, 'users', uid, 'folders', folderId), {
+        name: cleanName,
+        colorHex: safeColor,
+        iconKey: safeIcon,
+        updatedAt: serverTimestamp()
+      });
+
+      const affected = state.notes.filter(n => n.folderId === folderId && n.folderName !== cleanName);
+      for (let i = 0; i < affected.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        affected.slice(i, i + MAX_BATCH_SIZE).forEach(n => {
+          batch.update(doc(db, 'users', uid, 'notes', n.id), {
+            folderName: cleanName,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+    }
+
+    async function apiDeleteFolder(folderId) {
+      const uid = requireUid();
+      if (folderId === QUICK_NOTES_FOLDER_ID) throw new Error('Quick Notes cannot be deleted.');
+      const affected = state.notes.filter(n => n.folderId === folderId);
+      for (let i = 0; i < affected.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        affected.slice(i, i + MAX_BATCH_SIZE).forEach(n => {
+          batch.update(doc(db, 'users', uid, 'notes', n.id), {
+            folderId: QUICK_NOTES_FOLDER_ID,
+            folderName: QUICK_NOTES_FOLDER_NAME,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+      await deleteDoc(doc(db, 'users', uid, 'folders', folderId));
+    }
+
+    async function apiAddNote(rawContent, folderId, folderName, bgColorHex) {
+      const uid = requireUid();
+      const cleanContent = rawContent.trim().slice(0, MAX_NOTE_LENGTH);
+      if (!cleanContent) return;
+      const safeFolderId = VALID_ID_REGEX.test(folderId) ? folderId : QUICK_NOTES_FOLDER_ID;
+      const safeFolderName = (folderName || QUICK_NOTES_FOLDER_NAME).trim().slice(0, MAX_FOLDER_NAME_LENGTH) || QUICK_NOTES_FOLDER_NAME;
+      const safeBg = sanitizeHex(bgColorHex, '');
+      const payload = {
+        content: cleanContent,
+        folderId: safeFolderId,
+        folderName: safeFolderName,
+        archived: false,
+        pinned: false,
+        edited: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      if (safeBg) payload.bgColorHex = safeBg;
+      await addDoc(notesCol(uid), payload);
+    }
+
+    async function apiEditNote(noteId, newContent, bgColorHex) {
+      const uid = requireUid();
+      const cleanContent = newContent.trim().slice(0, MAX_NOTE_LENGTH);
+      if (!cleanContent) return;
+      const updates = {
+        content: cleanContent,
+        edited: true,
+        updatedAt: serverTimestamp()
+      };
+      if (bgColorHex !== null && bgColorHex !== undefined) {
+        updates.bgColorHex = sanitizeHex(bgColorHex, '');
+      }
+      await updateDoc(doc(db, 'users', uid, 'notes', noteId), updates);
+    }
+
+    async function apiToggleChecklist(noteId, updatedContent) {
+      const uid = requireUid();
+      const cleanContent = updatedContent.trim().slice(0, MAX_NOTE_LENGTH);
+      if (!cleanContent) return;
+      await updateDoc(doc(db, 'users', uid, 'notes', noteId), {
+        content: cleanContent,
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    async function apiUpdateNoteBgColor(noteId, bgColorHex) {
+      const uid = requireUid();
+      await updateDoc(doc(db, 'users', uid, 'notes', noteId), {
+        bgColorHex: sanitizeHex(bgColorHex, ''),
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    async function apiTogglePin(noteId, pinned) {
+      const uid = requireUid();
+      await updateDoc(doc(db, 'users', uid, 'notes', noteId), {
+        pinned: Boolean(pinned),
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    async function apiMoveNotes(noteIds, targetFolderId, targetFolderName) {
+      const uid = requireUid();
+      const validIds = [...new Set(noteIds)].filter(id => VALID_ID_REGEX.test(id));
+      if (!validIds.length) return;
+      const cleanName = (targetFolderName || QUICK_NOTES_FOLDER_NAME).trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+      for (let i = 0; i < validIds.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        validIds.slice(i, i + MAX_BATCH_SIZE).forEach(id => {
+          batch.update(doc(db, 'users', uid, 'notes', id), {
+            folderId: targetFolderId,
+            folderName: cleanName,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+    }
+
+    async function apiArchiveNotes(noteIds) {
+      const uid = requireUid();
+      const validIds = [...new Set(noteIds)].filter(id => VALID_ID_REGEX.test(id));
+      if (!validIds.length) return;
+      for (let i = 0; i < validIds.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        validIds.slice(i, i + MAX_BATCH_SIZE).forEach(id => {
+          batch.update(doc(db, 'users', uid, 'notes', id), {
+            archived: true,
+            archivedAt: serverTimestamp(),
+            pinned: false,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+    }
+
+    async function apiRestoreNotes(noteIds) {
+      const uid = requireUid();
+      const validIds = [...new Set(noteIds)].filter(id => VALID_ID_REGEX.test(id));
+      if (!validIds.length) return;
+      for (let i = 0; i < validIds.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        validIds.slice(i, i + MAX_BATCH_SIZE).forEach(id => {
+          batch.update(doc(db, 'users', uid, 'notes', id), {
+            archived: false,
+            archivedAt: null,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+    }
+
+    async function apiDeleteNotesForever(noteIds) {
+      const uid = requireUid();
+      const validIds = [...new Set(noteIds)].filter(id => VALID_ID_REGEX.test(id));
+      if (!validIds.length) return;
+      for (let i = 0; i < validIds.length; i += MAX_BATCH_SIZE) {
+        const batch = writeBatch(db);
+        validIds.slice(i, i + MAX_BATCH_SIZE).forEach(id => {
+          batch.delete(doc(db, 'users', uid, 'notes', id));
+        });
+        await batch.commit();
+      }
+    }
+
+    // =========================================================================
+    // Filtering & Derived Data
+    // =========================================================================
+    function getFilteredActiveNotes() {
+      const query = state.searchQuery.trim().toLowerCase();
+      return state.notes.filter(n => {
+        if (n.archived) return false;
+        if (state.selectedFolderId !== ALL_NOTES_FOLDER_ID && n.folderId !== state.selectedFolderId) return false;
+        if (state.pinnedOnly && !n.pinned) return false;
+        if (query) {
+          return n.content.toLowerCase().includes(query) || n.folderName.toLowerCase().includes(query);
+        }
+        return true;
+      });
+    }
+
+    function getActiveFolderObj() {
+      if (state.selectedFolderId === ALL_NOTES_FOLDER_ID) return null;
+      return state.folders.find(f => f.id === state.selectedFolderId) || null;
+    }
+
+    // =========================================================================
+    // Rendering
+    // =========================================================================
+    function renderAll() {
+      renderSyncIndicator();
+      renderSidebar();
+      renderViewsVisibility();
+      if (state.activeView === 'chat') renderChatView();
+      if (state.activeView === 'archive') renderArchiveView();
+      if (state.activeView === 'settings') renderSettingsView();
+    }
+
+    function renderSyncIndicator() {
+      els.syncPill.classList.toggle('offline', state.syncStatus === 'offline');
+      if (state.syncStatus === 'syncing') {
+        els.syncText.textContent = 'Syncing…';
+        els.accountSyncDetail.textContent = 'Syncing latest changes…';
+      } else if (state.syncStatus === 'offline') {
+        els.syncText.textContent = 'Offline';
+        els.accountSyncDetail.textContent = 'Offline mode — changes queued';
+      } else {
+        els.syncText.textContent = 'Synced';
+        els.accountSyncDetail.textContent = 'Real-time cloud sync active';
+      }
+    }
+
+    function renderViewsVisibility() {
+      els.viewChat.classList.toggle('hidden', state.activeView !== 'chat');
+      els.viewArchive.classList.toggle('hidden', state.activeView !== 'archive');
+      els.viewSettings.classList.toggle('hidden', state.activeView !== 'settings');
+    }
+
+    function renderSidebar() {
+      const activeNotes = state.notes.filter(n => !n.archived);
+      const archivedNotes = state.notes.filter(n => n.archived);
+      const countsByFolder = new Map();
+      activeNotes.forEach(n => {
+        countsByFolder.set(n.folderId, (countsByFolder.get(n.folderId) || 0) + 1);
+      });
+
+      els.allNotesCount.textContent = String(activeNotes.length);
+      els.archiveCount.textContent = String(archivedNotes.length);
+
+      els.navAllNotes.classList.toggle(
+        'active',
+        state.activeView === 'chat' && state.selectedFolderId === ALL_NOTES_FOLDER_ID
+      );
+      els.navArchive.classList.toggle('active', state.activeView === 'archive');
+      els.navSettings.classList.toggle('active', state.activeView === 'settings');
+
+      els.foldersList.replaceChildren();
+      state.folders.forEach(folder => {
+        const row = document.createElement('div');
+        const isActive = state.activeView === 'chat' && state.selectedFolderId === folder.id;
+        row.className = 'folder-row' + (isActive ? ' active' : '');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nav-item' + (isActive ? ' active' : '');
+        btn.addEventListener('click', () => {
+          state.activeView = 'chat';
+          state.selectedFolderId = folder.id;
+          clearSelectionMode();
+          closeMobileSidebar();
+          renderAll();
+          scrollFeedToBottom();
+        });
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'nav-icon-badge';
+        iconWrap.style.color = folder.colorHex;
+        iconWrap.appendChild(createFolderSvg(folder.iconKey, 16));
+
+        const label = document.createElement('span');
+        label.className = 'nav-label';
+        label.textContent = folder.name;
+
+        const count = document.createElement('span');
+        count.className = 'nav-count';
+        count.textContent = String(countsByFolder.get(folder.id) || 0);
+
+        btn.append(iconWrap, label, count);
+        row.appendChild(btn);
+
+        if (folder.id !== QUICK_NOTES_FOLDER_ID) {
+          const actions = document.createElement('div');
+          actions.className = 'folder-row-actions';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'icon-btn sm';
+          editBtn.title = 'Edit folder';
+          editBtn.setAttribute('aria-label', `Edit ${folder.name}`);
+          editBtn.appendChild(createSvgIcon('M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z', 14));
+          editBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openFolderModal(folder);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'icon-btn sm';
+          delBtn.title = 'Delete folder';
+          delBtn.setAttribute('aria-label', `Delete ${folder.name}`);
+          delBtn.style.color = 'var(--danger)';
+          delBtn.appendChild(createSvgIcon('M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z', 14));
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            confirmAction(
+              'Delete folder?',
+              `Notes inside "${folder.name}" will be moved safely to Quick Notes.`,
+              'Delete',
+              true,
+              async () => {
+                try {
+                  await apiDeleteFolder(folder.id);
+                  showToast('Folder deleted');
+                } catch (err) {
+                  showToast('Failed: ' + err.message);
+                }
+              }
+            );
+          });
+
+          actions.append(editBtn, delBtn);
+          row.appendChild(actions);
+        }
+
+        els.foldersList.appendChild(row);
+      });
+    }
+
+    function renderChatView() {
+      const activeFolder = getActiveFolderObj();
+      const filtered = getFilteredActiveNotes();
+
+      els.chatHeaderTitle.replaceChildren();
+      if (activeFolder) {
+        const dot = document.createElement('span');
+        dot.style.width = '10px';
+        dot.style.height = '10px';
+        dot.style.borderRadius = '50%';
+        dot.style.background = activeFolder.colorHex;
+        dot.style.flexShrink = '0';
+        els.chatHeaderTitle.append(dot, document.createTextNode(activeFolder.name));
+      } else {
+        els.chatHeaderTitle.textContent = 'All Notes';
+      }
+
+      const pinSuffix = state.pinnedOnly ? ' · Pinned only' : '';
+      els.chatHeaderSub.textContent = `${filtered.length} ${filtered.length === 1 ? 'note' : 'notes'}${pinSuffix}`;
+
+      els.toggleSearchBtn.classList.toggle('active', state.searchOpen);
+      els.togglePinnedBtn.classList.toggle('active', state.pinnedOnly);
+      els.toggleSelectBtn.classList.toggle('active', state.selectionMode);
+      els.searchBarWrap.classList.toggle('hidden', !state.searchOpen);
+      els.selectionBar.classList.toggle('hidden', !state.selectionMode);
+      els.selectionCountLabel.textContent = `${state.selectedNoteIds.size} selected`;
+
+      const wasAtBottom = (els.feedScroll.scrollHeight - els.feedScroll.scrollTop - els.feedScroll.clientHeight) < 80;
+      els.feedInner.replaceChildren();
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        const iconBox = document.createElement('div');
+        iconBox.className = 'empty-state-icon';
+        iconBox.appendChild(createSvgIcon('M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z', 26));
+        const h3 = document.createElement('h3');
+        const p = document.createElement('p');
+        if (state.searchQuery.trim()) {
+          h3.textContent = 'No matching notes';
+          p.textContent = 'Try another search keyword or switch to All Notes.';
+        } else if (state.pinnedOnly) {
+          h3.textContent = 'No pinned notes';
+          p.textContent = 'Pin important notes so they stay easy to find.';
+        } else {
+          h3.textContent = 'Start your note stream';
+          p.textContent = 'Type in the box below to capture a note, checklist (* item), bullet (- item), or route to a folder with @FolderName.';
+        }
+        empty.append(iconBox, h3, p);
+        els.feedInner.appendChild(empty);
+        return;
+      }
+
+      const folderColorMap = new Map(state.folders.map(f => [f.id, f.colorHex]));
+      let lastDateKey = '';
+      const query = state.searchQuery.trim();
+
+      filtered.forEach(note => {
+        const dk = formatDateKey(note.createdAtMs);
+        if (dk !== lastDateKey) {
+          lastDateKey = dk;
+          const divider = document.createElement('div');
+          divider.className = 'date-divider';
+          divider.textContent = formatDateDivider(note.createdAtMs);
+          els.feedInner.appendChild(divider);
+        }
+
+        const row = document.createElement('div');
+        const isSelected = state.selectedNoteIds.has(note.id);
+        row.className = 'note-row' + (isSelected ? ' selected' : '');
+
+        if (state.selectionMode) {
+          const check = document.createElement('button');
+          check.type = 'button';
+          check.className = 'note-select-check';
+          check.setAttribute('aria-label', isSelected ? 'Deselect note' : 'Select note');
+          if (isSelected) {
+            check.appendChild(createSvgIcon('M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 14));
+          }
+          check.addEventListener('click', () => toggleSelectNote(note.id));
+          row.appendChild(check);
+        }
+
+        const bubble = document.createElement('article');
+        bubble.className = 'note-bubble';
+        applyBubbleColor(bubble, note.bgColorHex);
+
+        if (state.selectionMode) {
+          bubble.style.cursor = 'pointer';
+          bubble.addEventListener('click', () => toggleSelectNote(note.id));
+        }
+
+        const parsed = parseSmartLines(note.content);
+
+        // Top metadata & quick action buttons
+        const metaTop = document.createElement('div');
+        metaTop.className = 'note-meta-top';
+
+        const pills = document.createElement('div');
+        pills.className = 'note-pills';
+
+        if (state.selectedFolderId === ALL_NOTES_FOLDER_ID) {
+          const fPill = document.createElement('span');
+          fPill.className = 'note-folder-pill';
+          const fDot = document.createElement('span');
+          fDot.style.width = '7px';
+          fDot.style.height = '7px';
+          fDot.style.borderRadius = '50%';
+          fDot.style.background = folderColorMap.get(note.folderId) || '#25D366';
+          fPill.append(fDot, document.createTextNode(note.folderName));
+          fPill.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (state.folders.some(f => f.id === note.folderId)) {
+              state.selectedFolderId = note.folderId;
+              renderAll();
+            }
+          });
+          pills.appendChild(fPill);
+        }
+
+        if (note.pinned) {
+          const pPill = document.createElement('span');
+          pPill.className = 'note-pin-pill';
+          pPill.append(createSvgIcon('M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z', 12), document.createTextNode('Pinned'));
+          pills.appendChild(pPill);
+        }
+
+        if (parsed.totalCheck > 0) {
+          const cPill = document.createElement('span');
+          cPill.className = 'note-checklist-pill';
+          cPill.textContent = `${parsed.doneCheck}/${parsed.totalCheck} done`;
+          pills.appendChild(cPill);
+        }
+
+        metaTop.appendChild(pills);
+
+        if (!state.selectionMode) {
+          const acts = document.createElement('div');
+          acts.className = 'note-actions-hover';
+
+          const addAct = (title, svgPath, handler, danger = false) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'note-act-btn';
+            b.title = title;
+            b.setAttribute('aria-label', title);
+            if (danger) b.style.color = 'var(--danger)';
+            b.appendChild(createSvgIcon(svgPath, 14));
+            b.addEventListener('click', (e) => {
+              e.stopPropagation();
+              handler();
+            });
+            acts.appendChild(b);
+          };
+
+          addAct('Copy note', 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z', () => copyText(note.content));
+          addAct('Edit note', 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z', () => startEditNote(note));
+          addAct(note.pinned ? 'Unpin' : 'Pin', 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z', async () => {
+            try {
+              await apiTogglePin(note.id, !note.pinned);
+            } catch (err) {
+              showToast('Could not update pin: ' + err.message);
+            }
+          });
+          addAct('Background color', 'M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z', () => openColorPickerModal(note.bgColorHex, async (hex) => {
+            try {
+              await apiUpdateNoteBgColor(note.id, hex);
+            } catch (err) {
+              showToast('Failed to change color: ' + err.message);
+            }
+          }));
+          addAct('Move to folder', 'M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6 12v-3h-4v-4h4V8l5 5-5 5z', () => openMoveFolderModal([note.id], note.folderId));
+          addAct('Move to archive', 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z', async () => {
+            try {
+              await apiArchiveNotes([note.id]);
+              showToast('Moved to Archive', 'Undo', () => apiRestoreNotes([note.id]));
+            } catch (err) {
+              showToast('Archive failed: ' + err.message);
+            }
+          }, true);
+
+          metaTop.appendChild(acts);
+        }
+
+        if (pills.childNodes.length > 0 || !state.selectionMode) {
+          bubble.appendChild(metaTop);
+        }
+
+        // Content rendering (Smart lines + safe links + highlights)
+        const contentWrap = document.createElement('div');
+        contentWrap.className = 'note-content';
+        if (!parsed.hasRich) {
+          appendSafeLinkedText(contentWrap, note.content, query);
+        } else {
+          parsed.lines.forEach(line => {
+            if (line.type === 'bullet') {
+              const bRow = document.createElement('div');
+              bRow.className = 'note-bullet-line';
+              const dot = document.createElement('span');
+              dot.className = 'note-bullet-dot';
+              const txt = document.createElement('span');
+              appendSafeLinkedText(txt, line.text, query);
+              bRow.append(dot, txt);
+              contentWrap.appendChild(bRow);
+            } else if (line.type === 'checklist') {
+              const cRow = document.createElement('div');
+              cRow.className = 'note-check-line' + (line.checked ? ' checked' : '');
+              const box = document.createElement('span');
+              box.className = 'note-check-box';
+              if (line.checked) {
+                box.appendChild(createSvgIcon('M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 12));
+              }
+              const txt = document.createElement('span');
+              txt.className = 'note-check-text';
+              appendSafeLinkedText(txt, line.text, query);
+              cRow.append(box, txt);
+              cRow.addEventListener('click', async (e) => {
+                if (state.selectionMode) return;
+                e.stopPropagation();
+                const updated = toggleChecklistLine(note.content, line.lineIndex);
+                if (updated !== note.content) {
+                  try {
+                    await apiToggleChecklist(note.id, updated);
+                  } catch (err) {
+                    showToast('Could not update checklist: ' + err.message);
+                  }
+                }
+              });
+              contentWrap.appendChild(cRow);
+            } else {
+              const pLine = document.createElement('div');
+              pLine.className = 'note-line';
+              appendSafeLinkedText(pLine, line.text, query);
+              contentWrap.appendChild(pLine);
+            }
+          });
+        }
+        bubble.appendChild(contentWrap);
+
+        // Footer (edited + timestamp + WhatsApp-style sync ticks)
+        const footer = document.createElement('div');
+        footer.className = 'note-footer';
+        if (note.edited) {
+          const ed = document.createElement('span');
+          ed.textContent = 'edited';
+          ed.style.fontStyle = 'italic';
+          footer.appendChild(ed);
+        }
+        const timeEl = document.createElement('span');
+        timeEl.textContent = formatTime(note.createdAtMs);
+        footer.appendChild(timeEl);
+
+        const tick = document.createElement('span');
+        if (note.hasPendingWrites) {
+          tick.title = 'Syncing to cloud…';
+          tick.textContent = '✓';
+        } else {
+          tick.className = 'sync-tick-synced';
+          tick.title = 'Synced to cloud';
+          tick.textContent = '✓✓';
+        }
+        footer.appendChild(tick);
+
+        bubble.appendChild(footer);
+        row.appendChild(bubble);
+        els.feedInner.appendChild(row);
+      });
+
+      if (wasAtBottom) scrollFeedToBottom();
+    }
+
+    function renderArchiveView() {
+      const archived = state.notes
+        .filter(n => n.archived)
+        .sort((a, b) => (b.archivedAtMs || b.updatedAtMs || 0) - (a.archivedAtMs || a.updatedAtMs || 0));
+
+      els.archiveHeaderSub.textContent = `${archived.length} archived ${archived.length === 1 ? 'note' : 'notes'}`;
+      els.emptyArchiveBtn.disabled = archived.length === 0;
+      els.archiveList.replaceChildren();
+
+      if (archived.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        const iconBox = document.createElement('div');
+        iconBox.className = 'empty-state-icon';
+        iconBox.appendChild(createSvgIcon('M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27z', 26));
+        const h3 = document.createElement('h3');
+        h3.textContent = 'Archive is empty';
+        const p = document.createElement('p');
+        p.textContent = 'Deleted notes are stored safely here until you restore or permanently remove them.';
+        empty.append(iconBox, h3, p);
+        els.archiveList.appendChild(empty);
+        return;
+      }
+
+      archived.forEach(note => {
+        const card = document.createElement('div');
+        card.className = 'archive-card';
+
+        const meta = document.createElement('div');
+        meta.style.display = 'flex';
+        meta.style.justifyContent = 'space-between';
+        meta.style.fontSize = '12px';
+        meta.style.color = 'var(--text-secondary)';
+        const fSpan = document.createElement('span');
+        fSpan.textContent = note.folderName;
+        fSpan.style.fontWeight = '600';
+        fSpan.style.color = 'var(--primary)';
+        const tSpan = document.createElement('span');
+        tSpan.textContent = `${formatDateDivider(note.archivedAtMs || note.updatedAtMs)} · ${formatTime(note.archivedAtMs || note.updatedAtMs)}`;
+        meta.append(fSpan, tSpan);
+
+        const body = document.createElement('div');
+        body.className = 'note-content';
+        appendSafeLinkedText(body, note.content, '');
+
+        const actions = document.createElement('div');
+        actions.className = 'archive-card-actions';
+
+        const restoreBtn = document.createElement('button');
+        restoreBtn.type = 'button';
+        restoreBtn.className = 'btn-outline';
+        restoreBtn.style.height = '34px';
+        restoreBtn.style.fontSize = '13px';
+        restoreBtn.style.color = 'var(--primary)';
+        restoreBtn.textContent = 'Restore';
+        restoreBtn.addEventListener('click', async () => {
+          try {
+            await apiRestoreNotes([note.id]);
+            showToast('Note restored');
+          } catch (err) {
+            showToast('Restore failed: ' + err.message);
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger-outline';
+        delBtn.style.height = '34px';
+        delBtn.style.fontSize = '13px';
+        delBtn.textContent = 'Delete forever';
+        delBtn.addEventListener('click', () => {
+          confirmAction(
+            'Delete permanently?',
+            'This note will be permanently removed from Cloud Firestore.',
+            'Delete forever',
+            true,
+            async () => {
+              try {
+                await apiDeleteNotesForever([note.id]);
+                showToast('Deleted permanently');
+              } catch (err) {
+                showToast('Delete failed: ' + err.message);
+              }
+            }
+          );
+        });
+
+        actions.append(restoreBtn, delBtn);
+        card.append(meta, body, actions);
+        els.archiveList.appendChild(card);
+      });
+    }
+
+    function renderSettingsView() {
+      applyThemeAndTypography();
+
+      // Default note background swatches
+      els.defaultBgSwatches.replaceChildren();
+      NOTE_BG_PRESETS.forEach(preset => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch-btn' + (state.prefs.defaultNoteBgHex === preset.hex ? ' active' : '');
+        btn.title = preset.label;
+        btn.style.background = preset.hex || 'var(--bubble-bg)';
+        if (state.prefs.defaultNoteBgHex === preset.hex) {
+          btn.appendChild(createSvgIcon('M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 14));
+          btn.style.color = preset.hex && isLightColor(preset.hex) ? '#111B21' : '#FFFFFF';
+        }
+        btn.addEventListener('click', () => {
+          state.prefs.defaultNoteBgHex = preset.hex;
+          savePrefs();
+          renderSettingsView();
+        });
+        els.defaultBgSwatches.appendChild(btn);
+      });
+
+      // Font options
+      els.fontOptionsList.replaceChildren();
+      const options = [...BUILT_IN_FONTS];
+      if (state.customFontName) {
+        options.push({ id: 'custom', name: state.customFontName, subtitle: 'Uploaded custom font' });
+      }
+      options.forEach(opt => {
+        const label = document.createElement('label');
+        label.className = 'font-option';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'font-choice';
+        radio.checked = state.prefs.fontId === opt.id;
+        radio.addEventListener('change', () => {
+          state.prefs.fontId = opt.id;
+          savePrefs();
+          applyThemeAndTypography();
+        });
+        const txtWrap = document.createElement('div');
+        const title = document.createElement('div');
+        title.style.fontSize = '14px';
+        title.style.fontWeight = state.prefs.fontId === opt.id ? '600' : '400';
+        title.textContent = opt.name;
+        const sub = document.createElement('div');
+        sub.style.fontSize = '11px';
+        sub.style.color = 'var(--text-secondary)';
+        sub.textContent = opt.subtitle || 'Built-in font';
+        txtWrap.append(title, sub);
+        label.append(radio, txtWrap);
+        els.fontOptionsList.appendChild(label);
+      });
+
+      // Backup counts
+      const activeCount = state.notes.filter(n => !n.archived).length;
+      const archivedCount = state.notes.filter(n => n.archived).length;
+      els.backupCounts.textContent = `${state.folders.length} folders · ${activeCount} active notes · ${archivedCount} archived`;
+
+      // Account info
+      if (state.user) {
+        const name = state.user.displayName || state.user.email || 'Google Account';
+        els.accountName.textContent = name;
+        els.accountEmail.textContent = state.user.email || '';
+        els.accountAvatar.replaceChildren();
+        if (state.user.photoURL && /^https:\/\//i.test(state.user.photoURL)) {
+          const img = document.createElement('img');
+          img.src = state.user.photoURL;
+          img.alt = name;
+          img.referrerPolicy = 'no-referrer';
+          els.accountAvatar.appendChild(img);
+        } else {
+          els.accountAvatar.textContent = name.charAt(0).toUpperCase();
+        }
+      }
+    }
+
+    function scrollFeedToBottom() {
+      requestAnimationFrame(() => {
+        els.feedScroll.scrollTop = els.feedScroll.scrollHeight;
+      });
+    }
+
+    // =========================================================================
+    // Composer, Mentions, Editing & Selection
+    // =========================================================================
+    function autoResizeComposer() {
+      els.composerInput.style.height = 'auto';
+      els.composerInput.style.height = Math.min(180, Math.max(46, els.composerInput.scrollHeight)) + 'px';
+      els.sendNoteBtn.disabled = !els.composerInput.value.trim();
+    }
+
+    function detectComposerMention() {
+      const el = els.composerInput;
+      if (el.selectionStart !== el.selectionEnd) {
+        closeMentionPopup();
+        return;
+      }
+      const cursor = el.selectionStart;
+      const before = el.value.slice(0, cursor);
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const atIdx = before.lastIndexOf('@');
+      if (atIdx < lineStart) { closeMentionPopup(); return; }
+      if (atIdx > lineStart && !/\s/.test(before[atIdx - 1])) { closeMentionPopup(); return; }
+      const query = before.slice(atIdx + 1, cursor);
+      if (query.length > 30 || query.includes('\n')) { closeMentionPopup(); return; }
+
+      const matches = state.folders.filter(f => f.name.toLowerCase().includes(query.toLowerCase()));
+      if (!matches.length) { closeMentionPopup(); return; }
+
+      state.mentionState = { start: atIdx, end: cursor, matches, selectedIdx: 0 };
+      renderMentionPopup();
+    }
+
+    function renderMentionPopup() {
+      if (!state.mentionState) {
+        els.mentionPopup.classList.add('hidden');
+        return;
+      }
+      els.mentionPopup.replaceChildren();
+      state.mentionState.matches.forEach((folder, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mention-item' + (idx === state.mentionState.selectedIdx ? ' selected' : '');
+        const dot = document.createElement('span');
+        dot.style.width = '10px';
+        dot.style.height = '10px';
+        dot.style.borderRadius = '50%';
+        dot.style.background = folder.colorHex;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = folder.name;
+        btn.append(dot, nameSpan);
+        btn.addEventListener('click', () => applyMentionSelection(folder));
+        els.mentionPopup.appendChild(btn);
+      });
+      els.mentionPopup.classList.remove('hidden');
+    }
+
+    function closeMentionPopup() {
+      state.mentionState = null;
+      els.mentionPopup.classList.add('hidden');
+    }
+
+    function applyMentionSelection(folder) {
+      if (!state.mentionState) return;
+      const val = els.composerInput.value;
+      const { start, end } = state.mentionState;
+      const updated = val.slice(0, start) + val.slice(end).replace(/^\s+/, '');
+      els.composerInput.value = updated;
+      els.composerInput.setSelectionRange(start, start);
+      state.selectedFolderId = folder.id;
+      closeMentionPopup();
+      autoResizeComposer();
+      renderAll();
+      els.composerInput.focus();
+      showToast(`Target folder: ${folder.name}`);
+    }
+
+    function startEditNote(note) {
+      state.editingNoteId = note.id;
+      state.composerBgHex = note.bgColorHex || '';
+      els.composerInput.value = note.content;
+      els.editingPreview.textContent = note.content.slice(0, 60).replace(/\n/g, ' ');
+      els.editingBanner.classList.remove('hidden');
+      updateComposerColorDot();
+      autoResizeComposer();
+      els.composerInput.focus();
+    }
+
+    function cancelEditNote() {
+      state.editingNoteId = null;
+      state.composerBgHex = '';
+      els.composerInput.value = '';
+      els.editingBanner.classList.add('hidden');
+      updateComposerColorDot();
+      autoResizeComposer();
+    }
+
+    async function handleSendOrSave() {
+      const raw = els.composerInput.value.trim();
+      if (!raw) return;
+      try {
+        if (state.editingNoteId) {
+          const noteId = state.editingNoteId;
+          const bgHex = state.composerBgHex;
+          cancelEditNote();
+          await apiEditNote(noteId, raw, bgHex);
+          showToast('Note updated');
+        } else {
+          const extracted = extractLeadingFolderMention(raw, state.folders);
+          const targetFolder = extracted.folder
+            || getActiveFolderObj()
+            || state.folders.find(f => f.id === QUICK_NOTES_FOLDER_ID)
+            || { id: QUICK_NOTES_FOLDER_ID, name: QUICK_NOTES_FOLDER_NAME };
+          const bgHex = state.composerBgHex || state.prefs.defaultNoteBgHex;
+          els.composerInput.value = '';
+          state.composerBgHex = '';
+          closeMentionPopup();
+          updateComposerColorDot();
+          autoResizeComposer();
+          await apiAddNote(extracted.content, targetFolder.id, targetFolder.name, bgHex);
+          scrollFeedToBottom();
+        }
+      } catch (err) {
+        showToast('Could not save note: ' + err.message);
+      }
+    }
+
+    function insertLinePrefix(prefix) {
+      const el = els.composerInput;
+      const start = el.selectionStart;
+      const val = el.value;
+      const needsNewline = start > 0 && val[start - 1] !== '\n';
+      const insert = (needsNewline ? '\n' : '') + prefix;
+      el.value = val.slice(0, start) + insert + val.slice(el.selectionEnd);
+      const nextPos = start + insert.length;
+      el.setSelectionRange(nextPos, nextPos);
+      autoResizeComposer();
+      el.focus();
+    }
+
+    function toggleSelectNote(noteId) {
+      if (state.selectedNoteIds.has(noteId)) {
+        state.selectedNoteIds.delete(noteId);
+      } else {
+        state.selectedNoteIds.add(noteId);
+      }
+      renderChatView();
+    }
+
+    function clearSelectionMode() {
+      state.selectionMode = false;
+      state.selectedNoteIds.clear();
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Copied to clipboard');
+      } catch {
+        showToast('Clipboard access blocked by browser');
+      }
+    }
+
+    // =========================================================================
+    // Modals (Folder Create/Edit, Move Folder, Color Picker, Confirm)
+    // =========================================================================
+    function openModal(contentEl) {
+      els.modalBox.replaceChildren(contentEl);
+      els.modalOverlay.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      els.modalOverlay.classList.add('hidden');
+      els.modalBox.replaceChildren();
+    }
+
+    function confirmAction(title, body, confirmLabel, isDanger, onConfirm) {
+      const wrap = document.createElement('div');
+      const h = document.createElement('div');
+      h.className = 'modal-title';
+      h.textContent = title;
+      const p = document.createElement('p');
+      p.style.fontSize = '14px';
+      p.style.color = 'var(--text-secondary)';
+      p.textContent = body;
+
+      const actions = document.createElement('div');
+      actions.className = 'modal-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn-outline';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', closeModal);
+
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = isDanger ? 'btn-danger-outline' : 'btn-primary';
+      okBtn.style.height = '44px';
+      okBtn.textContent = confirmLabel;
+      okBtn.addEventListener('click', async () => {
+        closeModal();
+        await onConfirm();
+      });
+
+      actions.append(cancelBtn, okBtn);
+      wrap.append(h, p, actions);
+      openModal(wrap);
+    }
+
+    function openFolderModal(existing = null) {
+      let chosenColor = existing ? existing.colorHex : '#25D366';
+      let chosenIcon = existing ? existing.iconKey : 'folder';
+
+      const wrap = document.createElement('div');
+      const h = document.createElement('div');
+      h.className = 'modal-title';
+      h.textContent = existing ? 'Edit Folder' : 'New Folder';
+
+      const nameLabel = document.createElement('label');
+      nameLabel.className = 'field-label';
+      nameLabel.textContent = 'Folder name';
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'text-input';
+      nameInput.maxLength = MAX_FOLDER_NAME_LENGTH;
+      nameInput.placeholder = 'e.g., Work, Ideas, Links';
+      nameInput.value = existing ? existing.name : '';
+
+      const colorLabel = document.createElement('div');
+      colorLabel.className = 'field-label';
+      colorLabel.textContent = 'Accent color';
+
+      const swatches = document.createElement('div');
+      swatches.className = 'swatch-row';
+
+      const renderSwatches = () => {
+        swatches.replaceChildren();
+        FOLDER_ACCENT_COLORS.forEach(hex => {
+          const s = document.createElement('button');
+          s.type = 'button';
+          s.className = 'swatch-btn' + (chosenColor.toLowerCase() === hex.toLowerCase() ? ' active' : '');
+          s.style.background = hex;
+          if (chosenColor.toLowerCase() === hex.toLowerCase()) {
+            s.style.color = '#041A0E';
+            s.appendChild(createSvgIcon('M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 14));
+          }
+          s.addEventListener('click', () => {
+            chosenColor = hex;
+            renderSwatches();
+          });
+          swatches.appendChild(s);
+        });
+      };
+      renderSwatches();
+
+      const iconLabel = document.createElement('div');
+      iconLabel.className = 'field-label';
+      iconLabel.textContent = 'Icon';
+
+      const iconGrid = document.createElement('div');
+      iconGrid.className = 'icon-grid';
+
+      const renderIcons = () => {
+        iconGrid.replaceChildren();
+        FOLDER_ICON_KEYS.forEach(key => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'icon-choice' + (chosenIcon === key ? ' active' : '');
+          b.appendChild(createFolderSvg(key, 18));
+          b.addEventListener('click', () => {
+            chosenIcon = key;
+            renderIcons();
+          });
+          iconGrid.appendChild(b);
+        });
+      };
+      renderIcons();
+
+      const actions = document.createElement('div');
+      actions.className = 'modal-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn-outline';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', closeModal);
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn-primary';
+      saveBtn.style.height = '44px';
+      saveBtn.textContent = existing ? 'Save' : 'Create';
+      saveBtn.addEventListener('click', async () => {
+        const clean = nameInput.value.trim();
+        if (!clean) {
+          showToast('Please enter a folder name');
+          return;
+        }
+        closeModal();
+        try {
+          if (existing) {
+            await apiUpdateFolder(existing.id, clean, chosenColor, chosenIcon);
+            showToast('Folder updated');
+          } else {
+            const newId = await apiCreateFolder(clean, chosenColor, chosenIcon);
+            state.selectedFolderId = newId;
+            state.activeView = 'chat';
+            renderAll();
+            showToast('Folder created');
+          }
+        } catch (err) {
+          showToast('Error: ' + err.message);
+        }
+      });
+
+      actions.append(cancelBtn, saveBtn);
+      wrap.append(h, nameLabel, nameInput, colorLabel, swatches, iconLabel, iconGrid, actions);
+      openModal(wrap);
+      setTimeout(() => nameInput.focus(), 40);
+    }
+
+    function openMoveFolderModal(noteIds, currentFolderId = null) {
+      const wrap = document.createElement('div');
+      const h = document.createElement('div');
+      h.className = 'modal-title';
+      h.textContent = noteIds.length > 1 ? `Move ${noteIds.length} notes to…` : 'Move note to folder';
+
+      const list = document.createElement('div');
+      list.style.display = 'flex';
+      list.style.flexDirection = 'column';
+      list.style.gap = '4px';
+
+      state.folders.forEach(folder => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nav-item' + (folder.id === currentFolderId ? ' active' : '');
+        const badge = document.createElement('span');
+        badge.className = 'nav-icon-badge';
+        badge.style.color = folder.colorHex;
+        badge.appendChild(createFolderSvg(folder.iconKey, 16));
+        const name = document.createElement('span');
+        name.className = 'nav-label';
+        name.textContent = folder.name;
+        btn.append(badge, name);
+        btn.addEventListener('click', async () => {
+          closeModal();
+          try {
+            await apiMoveNotes(noteIds, folder.id, folder.name);
+            clearSelectionMode();
+            renderChatView();
+            showToast(`Moved to ${folder.name}`);
+          } catch (err) {
+            showToast('Move failed: ' + err.message);
+          }
+        });
+        list.appendChild(btn);
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'modal-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn-outline';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', closeModal);
+      actions.appendChild(cancelBtn);
+
+      wrap.append(h, list, actions);
+      openModal(wrap);
+    }
+
+    function openColorPickerModal(currentHex, onPick) {
+      const wrap = document.createElement('div');
+      const h = document.createElement('div');
+      h.className = 'modal-title';
+      h.textContent = 'Note background color';
+
+      const grid = document.createElement('div');
+      grid.className = 'swatch-row';
+      grid.style.gap = '10px';
+
+      NOTE_BG_PRESETS.forEach(preset => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swatch-btn' + ((currentHex || '') === preset.hex ? ' active' : '');
+        b.style.width = '38px';
+        b.style.height = '38px';
+        b.style.background = preset.hex || 'var(--bubble-bg)';
+        b.title = preset.label;
+        if ((currentHex || '') === preset.hex) {
+          b.style.color = preset.hex && isLightColor(preset.hex) ? '#111B21' : '#FFFFFF';
+          b.appendChild(createSvgIcon('M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 16));
+        }
+        b.addEventListener('click', async () => {
+          closeModal();
+          await onPick(preset.hex);
+        });
+        grid.appendChild(b);
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'modal-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn-outline';
+      cancelBtn.textContent = 'Close';
+      cancelBtn.addEventListener('click', closeModal);
+      actions.appendChild(cancelBtn);
+
+      wrap.append(h, grid, actions);
+      openModal(wrap);
+    }
+
+    // =========================================================================
+    // JSON Backup Export & Import (100% compatible with Android BackupManager.kt)
+    // =========================================================================
+    function handleExportJson() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+      const payload = {
+        app: 'ChatNotes',
+        version: 1,
+        exportedAt: now.toISOString(),
+        folders: state.folders.map(f => ({
+          id: f.id,
+          name: f.name,
+          colorHex: f.colorHex,
+          iconKey: f.iconKey,
+          sortOrder: f.sortOrder,
+          ...(f.createdAtMs ? { createdAtMillis: f.createdAtMs } : {}),
+          ...(f.updatedAtMs ? { updatedAtMillis: f.updatedAtMs } : {})
+        })),
+        notes: state.notes.map(n => ({
+          id: n.id,
+          content: n.content,
+          folderId: n.folderId,
+          folderName: n.folderName,
+          archived: n.archived,
+          pinned: n.pinned,
+          edited: n.edited,
+          ...(n.bgColorHex ? { bgColorHex: n.bgColorHex } : {}),
+          ...(n.createdAtMs ? { createdAtMillis: n.createdAtMs } : {}),
+          ...(n.updatedAtMs ? { updatedAtMillis: n.updatedAtMs } : {}),
+          ...(n.archivedAtMs ? { archivedAtMillis: n.archivedAtMs } : {})
+        }))
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chatnotes_backup_${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${state.folders.length} folders and ${state.notes.length} notes`);
+    }
+
+    async function handleImportJson(file) {
+      if (!file) return;
+      if (file.size > MAX_BACKUP_BYTES) {
+        showBackupStatus('Backup file exceeds the 10 MB safety limit.', true);
+        return;
+      }
+      showBackupStatus('Importing backup into Cloud Firestore…', false);
+      try {
+        const uid = requireUid();
+        const text = (await file.text()).replace(/^\uFEFF/, '').trim();
+        const root = JSON.parse(text);
+        const foldersArr = root.folders || root.groups || root.categories || [];
+        const notesArr = root.notes || root.messages || root.items || [];
+        if (!Array.isArray(foldersArr) && !Array.isArray(notesArr)) {
+          throw new Error('Invalid ChatNotes backup JSON.');
+        }
+
+        const existingFoldersSnap = await getDocs(foldersCol(uid));
+        const existingNotesSnap = await getDocs(notesCol(uid));
+        const existingFolderIds = new Set();
+        const existingFolderNameToId = new Map();
+        const resolvedFolderNameById = new Map();
+
+        existingFoldersSnap.forEach(d => {
+          existingFolderIds.add(d.id);
+          const name = d.data().name || QUICK_NOTES_FOLDER_NAME;
+          resolvedFolderNameById.set(d.id, name);
+          const key = normalizeFolderNameKey(name);
+          if (key && !existingFolderNameToId.has(key)) existingFolderNameToId.set(key, d.id);
+        });
+
+        const existingNoteIds = new Set();
+        existingNotesSnap.forEach(d => existingNoteIds.add(d.id));
+
+        const nowGuardMs = Date.now() - 10000;
+        const resolveTs = (ms) => {
+          if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0 && ms <= nowGuardMs) {
+            return Timestamp.fromMillis(Math.floor(ms));
+          }
+          return serverTimestamp();
+        };
+
+        const ops = [];
+        const folderIdMap = new Map();
+        let importedFolders = 0;
+        let importedNotes = 0;
+        let skipped = 0;
+
+        if (Array.isArray(foldersArr)) {
+          foldersArr.forEach((f, idx) => {
+            if (!f || typeof f !== 'object') return;
+            const cleanName = String(f.name || f.title || '').normalize('NFC').trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+            const nameKey = normalizeFolderNameKey(cleanName);
+            if (!nameKey) return;
+            const rawId = typeof f.id === 'string' && VALID_ID_REGEX.test(f.id) ? f.id : '';
+
+            const matchedId = (rawId && existingFolderIds.has(rawId))
+              ? rawId
+              : existingFolderNameToId.get(nameKey);
+
+            if (matchedId) {
+              if (rawId) folderIdMap.set(rawId, matchedId);
+              skipped++;
+              return;
+            }
+
+            const newRef = rawId ? doc(db, 'users', uid, 'folders', rawId) : doc(foldersCol(uid));
+            existingFolderIds.add(newRef.id);
+            existingFolderNameToId.set(nameKey, newRef.id);
+            resolvedFolderNameById.set(newRef.id, cleanName);
+            if (rawId) folderIdMap.set(rawId, newRef.id);
+
+            const createdTs = resolveTs(f.createdAtMillis);
+            ops.push({
+              ref: newRef,
+              data: {
+                name: cleanName,
+                colorHex: sanitizeHex(f.colorHex || f.color, '#25D366'),
+                iconKey: String(f.iconKey || f.icon || 'folder').trim().slice(0, 30) || 'folder',
+                sortOrder: Math.min(100000, Math.max(0, Math.floor(Number(f.sortOrder ?? idx) || 0))),
+                createdAt: createdTs,
+                updatedAt: resolveTs(f.updatedAtMillis)
+              }
+            });
+            importedFolders++;
+          });
+        }
+
+        if (Array.isArray(notesArr)) {
+          notesArr.forEach(n => {
+            if (!n || typeof n !== 'object') return;
+            const cleanContent = String(n.content || n.text || n.body || '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_NOTE_LENGTH);
+            if (!cleanContent) return;
+
+            const rawId = typeof n.id === 'string' && VALID_ID_REGEX.test(n.id) ? n.id : '';
+            if (rawId && existingNoteIds.has(rawId)) {
+              skipped++;
+              return;
+            }
+
+            const rawFId = typeof n.folderId === 'string' && VALID_ID_REGEX.test(n.folderId) ? n.folderId : '';
+            const rawFName = String(n.folderName || '').normalize('NFC').trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+            const fKey = normalizeFolderNameKey(rawFName);
+
+            let targetFolderId = QUICK_NOTES_FOLDER_ID;
+            if (rawFId && folderIdMap.has(rawFId)) targetFolderId = folderIdMap.get(rawFId);
+            else if (rawFId && existingFolderIds.has(rawFId)) targetFolderId = rawFId;
+            else if (fKey && existingFolderNameToId.has(fKey)) targetFolderId = existingFolderNameToId.get(fKey);
+
+            const targetFolderName = (resolvedFolderNameById.get(targetFolderId) || rawFName || QUICK_NOTES_FOLDER_NAME).slice(0, MAX_FOLDER_NAME_LENGTH);
+            const newRef = rawId ? doc(db, 'users', uid, 'notes', rawId) : doc(notesCol(uid));
+            existingNoteIds.add(newRef.id);
+
+            const noteData = {
+              content: cleanContent,
+              folderId: targetFolderId,
+              folderName: targetFolderName,
+              archived: Boolean(n.archived),
+              pinned: Boolean(n.pinned),
+              edited: Boolean(n.edited),
+              createdAt: resolveTs(n.createdAtMillis),
+              updatedAt: resolveTs(n.updatedAtMillis)
+            };
+            const safeBg = sanitizeHex(n.bgColorHex, '');
+            if (safeBg) noteData.bgColorHex = safeBg;
+            if (noteData.archived) noteData.archivedAt = resolveTs(n.archivedAtMillis || n.updatedAtMillis);
+
+            ops.push({ ref: newRef, data: noteData });
+            importedNotes++;
+          });
+        }
+
+        for (let i = 0; i < ops.length; i += MAX_BATCH_SIZE) {
+          const batch = writeBatch(db);
+          ops.slice(i, i + MAX_BATCH_SIZE).forEach(op => batch.set(op.ref, op.data));
+          await batch.commit();
+        }
+
+        showBackupStatus(`Imported ${importedFolders} folders and ${importedNotes} notes (${skipped} already present).`, false);
+        showToast('Backup imported and synced');
+      } catch (err) {
+        showBackupStatus('Import failed: ' + err.message, true);
+      } finally {
+        els.importJsonFile.value = '';
+      }
+    }
+
+    function showBackupStatus(msg, isError) {
+      els.backupStatusMsg.textContent = msg;
+      els.backupStatusMsg.classList.remove('hidden');
+      els.backupStatusMsg.style.background = isError ? 'var(--danger-soft)' : 'var(--surface-variant)';
+      els.backupStatusMsg.style.color = isError ? 'var(--danger-text)' : 'var(--text-primary)';
+    }
+
+    // =========================================================================
+    // Mobile Sidebar Drawer Helpers
+    // =========================================================================
+    function openMobileSidebar() {
+      els.sidebar.classList.add('open');
+      els.sidebarBackdrop.classList.add('open');
+    }
+
+    function closeMobileSidebar() {
+      els.sidebar.classList.remove('open');
+      els.sidebarBackdrop.classList.remove('open');
+    }
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    if (window.location.protocol === 'file:') {
+      els.fileProtocolWarning.classList.remove('hidden');
+    }
+
+    els.googleSignInBtn.addEventListener('click', async () => {
+      els.authErrorBox.classList.add('hidden');
+      els.googleSignInBtn.disabled = true;
+      els.googleSignInLabel.textContent = 'Signing in…';
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err.code === 'auth/popup-blocked') {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr) {
+            showAuthError(redirErr);
+          }
+        } else if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+          // User dismissed sign-in cleanly
+        } else {
+          showAuthError(err);
+        }
+      } finally {
+        els.googleSignInBtn.disabled = false;
+        els.googleSignInLabel.textContent = 'Sign in with Google';
+      }
+    });
+
+    function showAuthError(err) {
+      let msg = err?.message || 'Sign-in failed. Please try again.';
+      if (err?.code === 'auth/unauthorized-domain') {
+        msg = `Domain "${window.location.hostname}" is not authorized yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+      } else if (err?.code === 'auth/operation-not-supported-in-this-environment') {
+        msg = 'Please serve this page from http://localhost or an https:// host (not file://) to sign in with Google.';
+      }
+      els.authErrorBox.textContent = msg;
+      els.authErrorBox.classList.remove('hidden');
+    }
+
+    document.querySelectorAll('[data-open-sidebar]').forEach(btn => {
+      btn.addEventListener('click', openMobileSidebar);
+    });
+    els.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+    els.navAllNotes.addEventListener('click', () => {
+      state.activeView = 'chat';
+      state.selectedFolderId = ALL_NOTES_FOLDER_ID;
+      clearSelectionMode();
+      closeMobileSidebar();
+      renderAll();
+    });
+
+    els.navArchive.addEventListener('click', () => {
+      state.activeView = 'archive';
+      clearSelectionMode();
+      closeMobileSidebar();
+      renderAll();
+    });
+
+    els.navSettings.addEventListener('click', () => {
+      state.activeView = 'settings';
+      clearSelectionMode();
+      closeMobileSidebar();
+      renderAll();
+    });
+
+    els.newFolderBtn.addEventListener('click', () => openFolderModal(null));
+
+    els.toggleSearchBtn.addEventListener('click', () => {
+      state.searchOpen = !state.searchOpen;
+      if (!state.searchOpen) {
+        state.searchQuery = '';
+        els.searchInput.value = '';
+      }
+      renderChatView();
+      if (state.searchOpen) els.searchInput.focus();
+    });
+
+    els.searchInput.addEventListener('input', () => {
+      state.searchQuery = els.searchInput.value;
+      renderChatView();
+    });
+
+    els.clearSearchBtn.addEventListener('click', () => {
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      state.searchOpen = false;
+      renderChatView();
+    });
+
+    els.togglePinnedBtn.addEventListener('click', () => {
+      state.pinnedOnly = !state.pinnedOnly;
+      renderChatView();
+    });
+
+    els.toggleSelectBtn.addEventListener('click', () => {
+      state.selectionMode = !state.selectionMode;
+      if (!state.selectionMode) state.selectedNoteIds.clear();
+      renderChatView();
+    });
+
+    els.bulkCancelBtn.addEventListener('click', () => {
+      clearSelectionMode();
+      renderChatView();
+    });
+
+    els.bulkSelectAllBtn.addEventListener('click', () => {
+      const visible = getFilteredActiveNotes();
+      if (state.selectedNoteIds.size === visible.length) {
+        state.selectedNoteIds.clear();
+      } else {
+        visible.forEach(n => state.selectedNoteIds.add(n.id));
+      }
+      renderChatView();
+    });
+
+    els.bulkCopyBtn.addEventListener('click', () => {
+      const selected = state.notes.filter(n => state.selectedNoteIds.has(n.id));
+      if (!selected.length) return;
+      copyText(selected.map(n => n.content).join('\n\n---\n\n'));
+    });
+
+    els.bulkMoveBtn.addEventListener('click', () => {
+      const ids = [...state.selectedNoteIds];
+      if (!ids.length) return;
+      openMoveFolderModal(ids);
+    });
+
+    els.bulkArchiveBtn.addEventListener('click', async () => {
+      const ids = [...state.selectedNoteIds];
+      if (!ids.length) return;
+      try {
+        await apiArchiveNotes(ids);
+        clearSelectionMode();
+        renderChatView();
+        showToast(`Archived ${ids.length} notes`, 'Undo', () => apiRestoreNotes(ids));
+      } catch (err) {
+        showToast('Archive failed: ' + err.message);
+      }
+    });
+
+    els.cancelEditBtn.addEventListener('click', cancelEditNote);
+    els.insertBulletBtn.addEventListener('click', () => insertLinePrefix('- '));
+    els.insertCheckBtn.addEventListener('click', () => insertLinePrefix('* '));
+    els.composerColorBtn.addEventListener('click', () => {
+      openColorPickerModal(state.composerBgHex || state.prefs.defaultNoteBgHex, (hex) => {
+        state.composerBgHex = hex;
+        updateComposerColorDot();
+      });
+    });
+
+    els.composerInput.addEventListener('input', () => {
+      autoResizeComposer();
+      detectComposerMention();
+    });
+
+    els.composerInput.addEventListener('keydown', (e) => {
+      // Navigate mention popup
+      if (state.mentionState) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.mentionState.selectedIdx = (state.mentionState.selectedIdx + 1) % state.mentionState.matches.length;
+          renderMentionPopup();
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.mentionState.selectedIdx = (state.mentionState.selectedIdx - 1 + state.mentionState.matches.length) % state.mentionState.matches.length;
+          renderMentionPopup();
+          return;
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          e.preventDefault();
+          applyMentionSelection(state.mentionState.matches[state.mentionState.selectedIdx]);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeMentionPopup();
+          return;
+        }
+      }
+
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSendOrSave();
+        return;
+      }
+
+      // Smart Shift+Enter list continuation (- and *) matching Android SmartTextProcessor
+      if (e.key === 'Enter' && e.shiftKey) {
+        const el = els.composerInput;
+        if (el.selectionStart === el.selectionEnd) {
+          const pos = el.selectionStart;
+          const val = el.value;
+          const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+          const currentLine = val.slice(lineStart, pos);
+          const trimmed = currentLine.trimStart();
+          const indent = currentLine.slice(0, currentLine.length - trimmed.length);
+
+          let prefix = null;
+          let isEmpty = false;
+          if (trimmed === '-' || trimmed === '- ' || trimmed === '•' || trimmed === '• ') {
+            prefix = '- '; isEmpty = true;
+          } else if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
+            prefix = '- ';
+          } else if (trimmed === '*' || trimmed === '* ' || trimmed === '[ ]' || trimmed === '[ ] ') {
+            prefix = '* '; isEmpty = true;
+          } else if (trimmed.startsWith('* ') || trimmed.startsWith('[ ] ') || /^\[x\] /i.test(trimmed)) {
+            prefix = '* ';
+          }
+
+          if (prefix) {
+            e.preventDefault();
+            if (isEmpty) {
+              el.value = val.slice(0, lineStart) + val.slice(pos);
+              el.setSelectionRange(lineStart, lineStart);
+            } else {
+              const insertion = `\n${indent}${prefix}`;
+              el.value = val.slice(0, pos) + insertion + val.slice(pos);
+              const nextPos = pos + insertion.length;
+              el.setSelectionRange(nextPos, nextPos);
+            }
+            autoResizeComposer();
+          }
+        }
+      }
+    });
+
+    els.sendNoteBtn.addEventListener('click', handleSendOrSave);
+
+    els.emptyArchiveBtn.addEventListener('click', () => {
+      const archivedIds = state.notes.filter(n => n.archived).map(n => n.id);
+      if (!archivedIds.length) return;
+      confirmAction(
+        'Empty archive?',
+        `All ${archivedIds.length} archived notes will be permanently deleted from Cloud Firestore. This cannot be undone.`,
+        'Empty archive',
+        true,
+        async () => {
+          try {
+            await apiDeleteNotesForever(archivedIds);
+            showToast('Archive emptied');
+          } catch (err) {
+            showToast('Failed to empty archive: ' + err.message);
+          }
+        }
+      );
+    });
+
+    // Settings Controls
+    document.querySelectorAll('[data-theme-choice]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.prefs.theme = btn.dataset.themeChoice;
+        savePrefs();
+        applyThemeAndTypography();
+      });
+    });
+
+    els.fontSizeSlider.addEventListener('input', () => {
+      state.prefs.fontSize = Number(els.fontSizeSlider.value);
+      savePrefs();
+      applyThemeAndTypography();
+    });
+
+    els.customFontFile.addEventListener('change', async () => {
+      const file = els.customFontFile.files?.[0];
+      if (!file) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        const fontFace = new FontFace('ChatNotesCustomFont', buffer);
+        await fontFace.load();
+        document.fonts.add(fontFace);
+        state.customFontName = file.name.replace(/\.(ttf|otf|woff2?)$/i, '');
+        state.prefs.fontId = 'custom';
+        savePrefs();
+        renderSettingsView();
+        showToast(`Loaded font: ${state.customFontName}`);
+      } catch (err) {
+        showToast('Could not load font file: ' + err.message);
+      } finally {
+        els.customFontFile.value = '';
+      }
+    });
+
+    els.exportJsonBtn.addEventListener('click', handleExportJson);
+    els.importJsonFile.addEventListener('change', () => {
+      const file = els.importJsonFile.files?.[0];
+      if (file) handleImportJson(file);
+    });
+
+    els.signOutBtn.addEventListener('click', async () => {
+      stopRealtimeListeners();
+      try {
+        await signOut(auth);
+      } catch (err) {
+        showToast('Sign out failed: ' + err.message);
+      }
+    });
+
+    els.modalOverlay.addEventListener('click', (e) => {
+      if (e.target === els.modalOverlay) closeModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !els.modalOverlay.classList.contains('hidden')) {
+        closeModal();
+      }
+    });
+
+    // =========================================================================
+    // Auth State Bootstrap
+    // =========================================================================
+    applyThemeAndTypography();
+    getRedirectResult(auth).catch((err) => {
+      if (err) showAuthError(err);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      els.bootScreen.classList.add('hidden');
+      state.user = user;
+      if (!user) {
+        stopRealtimeListeners();
+        state.folders = [];
+        state.notes = [];
+        state.editingNoteId = null;
+        clearSelectionMode();
+        els.appShell.classList.add('hidden');
+        els.authScreen.classList.remove('hidden');
+      } else {
+        els.authScreen.classList.add('hidden');
+        els.appShell.classList.remove('hidden');
+        startRealtimeListeners(user.uid);
+        renderAll();
+      }
+    });
+  </script>
+</body>
+</html>
